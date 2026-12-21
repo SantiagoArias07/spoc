@@ -16,11 +16,6 @@
       "Bash(git diff*)",
       "Bash(git log*)"
     ],
-    "deny": [
-      "Read(./.env)",
-      "Read(./**/.env)",
-      "Read(./**/*.pem)",
-      "Read(./**/*.key)"
-    ]
+    "deny": ["Read(./.env)", "Read(./**/.env)", "Read(./**/*.pem)", "Read(./**/*.key)"]
   }
 }

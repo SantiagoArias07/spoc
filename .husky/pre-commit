@@ -1,0 +1,8 @@
+pnpm exec lint-staged
+
+# Secret scan on staged changes. Local gitleaks is optional; CI always runs it.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --no-banner
+else
+  echo "gitleaks no instalado; se omite el escaneo local (CI lo corre). Instálalo con: brew install gitleaks"
+fi

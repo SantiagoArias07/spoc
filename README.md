@@ -20,7 +20,24 @@ Early development. See the [roadmap](docs/ROADMAP.md).
 [Vision](docs/VISION.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Security](docs/SECURITY.md) · [Vault](docs/VAULT.md) · [Decisions](docs/adr/)
 
 ## Quickstart
-Coming with M0.
+Requires Node 24+ (see `.nvmrc`). This repo holds the engine and interfaces; your
+personal data lives in a separate private vault. To try it out, point ARCO at the
+fake vault under `arco/tests/fixtures/vault/`.
+
+```bash
+corepack enable pnpm        # one-time; pnpm ships with Node
+pnpm install
+
+cp -R arco/tests/fixtures/vault /tmp/spoc-vault
+export ARCO_VAULT_PATH=/tmp/spoc-vault
+
+pnpm arco doctor            # checks config, vault structure and data dir
+pnpm test                   # vitest
+pnpm lint                   # biome
+pnpm typecheck              # tsc
+```
+
+See [AGENTS.md](AGENTS.md) for the full command list and conventions.
 
 ## License
 [MIT](LICENSE)

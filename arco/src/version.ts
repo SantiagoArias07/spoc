@@ -1,0 +1,9 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const packageJsonPath = join(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8")) as { version: string };
+
+/** ARCO's version, read from its package.json. */
+export const version: string = pkg.version;
