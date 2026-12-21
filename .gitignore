@@ -15,9 +15,9 @@ out/
 **/.env
 *.pem
 *.key
-secrets/
-data/
-# Vault REAL fuera del repo (~/spoc-vault); la PLANTILLA templates/vault SÍ se versiona.
+# Anclados a la raíz para no tapar carpetas legítimas (p. ej. templates/vault).
+/secrets/
+/data/
 /vault/
 /spoc-vault/
 *.sqlite
