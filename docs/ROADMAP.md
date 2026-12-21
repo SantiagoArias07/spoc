@@ -18,21 +18,21 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 ## Fase 1 · Cimientos
 
 ### M0 · Repo listo (1 a 2 días)
-- [ ] Proyecto Python en `arco/` con uv, layout `src/`, CLI `arco` (`--version`, `doctor`).
+- [ ] Proyecto TypeScript en `arco/` con pnpm (workspace), layout `src/`, CLI `arco` (`--version`, `doctor`).
 - [ ] Configuración por `.env` (vault, directorio de datos, zona horaria, solo lectura).
 - [ ] Esqueleto de módulos según `docs/ARCHITECTURE.md`.
 - [ ] Vault ficticio para tests en `arco/tests/fixtures/vault/`.
-- [ ] ruff, pytest, pre-commit (ruff + gitleaks) y GitHub Actions.
+- [ ] Biome, vitest, husky + lint-staged (Biome + gitleaks) y GitHub Actions.
 - [ ] AGENTS.md (Comandos) y README (Quickstart) actualizados.
 
-**Hecho cuando:** `uv run arco doctor` pasa contra una copia del vault de fixtures y CI está en verde.
+**Hecho cuando:** `pnpm arco doctor` pasa contra una copia del vault de fixtures y CI está en verde.
 
 ### M1 · Memoria + MCP local (semana 1)
 - [ ] Lectura y escritura de notas con frontmatter; commits automáticos en el vault.
 - [ ] Índice SQLite FTS5 reconstruible (`arco index --rebuild`).
 - [ ] Registro de eventos.
 - [ ] Motor de políticas (T0 a T3, ⛔, `ARCO_READ_ONLY`) y aprobaciones (`arco approvals ...`).
-- [ ] Registro único de herramientas (`@tool`) y `arco tools list`.
+- [ ] Registro único de herramientas (`defineTool`) y `arco tools list`.
 - [ ] Herramientas: `memory_search`, `memory_read`, `inbox_capture`, `journal_append`, `memory_propose_update`.
 - [ ] Servidor MCP por stdio (`arco mcp`), `.mcp.json` y guía para Claude Desktop.
 - [ ] Tests de políticas y de inyección.

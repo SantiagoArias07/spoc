@@ -4,7 +4,7 @@ description: Cierra una sesión de trabajo en SPOC + ARCO. Corre tests y lint, a
 disable-model-invocation: true
 ---
 
-1. Corre `uv run pytest` y `uv run ruff check .` (y lo que aplique al cambio). Si algo falla, dilo y no marques nada como hecho.
+1. Corre `pnpm test`, `pnpm lint` y `pnpm typecheck` (y lo que aplique al cambio). Si algo falla, dilo y no marques nada como hecho.
 2. Marca en `docs/ROADMAP.md` solo las tareas que realmente quedaron terminadas.
 3. Agrega una entrada arriba en `CHANGELOG.md`: fecha, milestone y qué cambió, en 3 a 6 viñetas.
 4. Si cambiaron comandos, estructura o convenciones, actualiza `AGENTS.md`.

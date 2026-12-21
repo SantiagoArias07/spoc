@@ -1,6 +1,6 @@
 # Arquitectura
 
-> Estado: diseño inicial (2026-12-19). Este documento manda sobre el código. Si divergen, se corrige uno de los dos y, si es estructural, con un ADR.
+> Estado: diseño inicial (2026-12-19; stack migrado a TypeScript el 2026-12-20, ver ADR 0002). Este documento manda sobre el código. Si divergen, se corrige uno de los dos y, si es estructural, con un ADR.
 
 ## 1. La idea en una frase
 ARCO es tu memoria, tus herramientas y tus reglas, expuestos por protocolos abiertos. Todo lo demás (modelos, asistentes, apps, lentes, casa) se conecta a ARCO como cliente y se puede cambiar.
@@ -56,7 +56,7 @@ Cómo leerlo:
 
 | Módulo | Responsabilidad | Llega en |
 |---|---|---|
-| `core/config` | Configuración desde `.env` (pydantic-settings) | M0 |
+| `core/config` | Configuración desde `.env` (zod + `process.env`) | M0 |
 | `core/events` | Registro de eventos append-only (SQLite) | M1 |
 | `core/policy` + `approvals` | Tiers, decisiones, aprobaciones pendientes y su expiración | M1 |
 | `memory/` | Leer y escribir notas, commits al vault, índice FTS5 | M1 |
@@ -66,29 +66,37 @@ Cómo leerlo:
 | `gateway/` | Servidor MCP (stdio y HTTP) y API HTTP | M1, M4, M5 |
 | `evals/` | Casos dorados y de seguridad para comparar modelos | M3 |
 
-Estructura objetivo:
+Estructura objetivo (monorepo con `pnpm` workspaces):
 ```
 arco/
-  pyproject.toml
-  src/arco/
-    cli.py
-    core/       config.py, events.py, policy.py, approvals.py, scheduler.py
-    memory/     vault.py, index.py, models.py
-    tools/      registry.py, memory_tools.py, canvas.py, jobs.py, ...
-    brain/      base.py, router.py, loop.py, costs.py, providers/
-    routines/   loader.py, runner.py
-    gateway/    mcp_server.py, api.py
+  package.json          # @spoc/arco, bin: arco
+  tsconfig.json
+  src/
+    cli.ts
+    core/       config.ts, events.ts, policy.ts, approvals.ts, scheduler.ts
+    memory/     vault.ts, index.ts, models.ts
+    tools/      registry.ts, memory.ts, canvas.ts, jobs.ts, ...
+    brain/      base.ts, router.ts, loop.ts, costs.ts, providers/
+    routines/   loader.ts, runner.ts
+    gateway/    mcpServer.ts, api.ts
   tests/        fixtures/vault/ (vault ficticio)
   evals/        casos dorados y de seguridad
+packages/
+  contract/     src/index.ts  # schemas y tipos compartidos (zod) que SPOC importa
 ```
 
 ## 4. Contrato de herramientas
 Cada capacidad de ARCO es una función registrada una sola vez:
 
-```python
-@tool(name="inbox_capture", tier=Tier.T1)
-def inbox_capture(inp: CaptureIn) -> CaptureOut:
-    """Guarda una captura rápida en 00-inbox/ del vault."""
+```ts
+// arco/src/tools/memory.ts
+export const inboxCapture = defineTool(
+  { name: "inbox_capture", tier: Tier.T1, input: CaptureIn, output: CaptureOut },
+  async (inp) => {
+    // Guarda una captura rápida en 00-inbox/ del vault.
+  },
+);
+// CaptureIn y CaptureOut son schemas zod.
 ```
 
 El registro se encarga de:
@@ -117,7 +125,7 @@ Herramientas planeadas:
 ## 5. Memoria
 Resumen (el detalle está en `docs/VAULT.md`):
 - **Vault:** Markdown con frontmatter en un repo git privado (`spoc-vault`), compatible con Obsidian. Es la fuente de verdad.
-- **Índice:** SQLite FTS5 en `ARCO_DATA_DIR`. Se reconstruye cuando quieras. Embeddings locales en Fase 3 (búsqueda híbrida).
+- **Índice:** SQLite FTS5 (`better-sqlite3`) en `ARCO_DATA_DIR`. Se reconstruye cuando quieras. Embeddings locales en Fase 3 (búsqueda híbrida).
 - **Escritura:** ARCO escribe libre solo en `00-inbox/` y `diario/` (T1). Los cambios a notas curadas son propuestas T2. Cada escritura es un commit con autor ARCO, así que todo se puede revertir.
 - **Rutinas y reglas de ARCO** también viven en el vault (`sistema/`), porque son parte de ti y no del código.
 
@@ -131,6 +139,8 @@ Resumen (el detalle está en `docs/SECURITY.md`):
 | T2 | Cambiar memoria curada o configuración | Aprobación |
 | T3 | Externo o irreversible | Aprobación con la acción exacta |
 | ⛔ | Dinero, credenciales, cerraduras | No existe herramienta |
+
+> En M1–M3, mientras no exista una interfaz de SPOC, la superficie de aprobación autenticada es el CLI local (`arco approvals list|approve|reject`) en la Mac. Desde M4, además, Telegram.
 
 Flujo de una acción T3:
 
@@ -158,11 +168,11 @@ Dos tipos de adaptador, ambos en `brain/`:
 El router elige modelo por **tipo de tarea**, no por marca:
 
 ```yaml
-# config/models.yaml (ejemplo)
+# config/models.yaml (ejemplo). Los IDs reales se fijan en M3 verificando la doc de cada proveedor.
 tasks:
-  classify:  { use: "openai_compat:<modelo-local>", fallback: "anthropic:claude-haiku-5-5" }
-  summarize: { use: "anthropic:claude-haiku-5-5" }
-  plan:      { use: "anthropic:claude-opus-5-5" }
+  classify:  { use: "openai_compat:<modelo-local>", fallback: "anthropic:<modelo-rápido>" }
+  summarize: { use: "anthropic:<modelo-rápido>" }
+  plan:      { use: "anthropic:<modelo-capaz>" }
   agent:     { use: "claude_code" }
 ```
 
@@ -190,8 +200,8 @@ Cada llamada registra tokens y costo estimado (`arco costs --week`). Cambiar de 
 Regla: si mañana sale otro asistente o aparato, se conecta a ARCO por MCP o HTTP. ARCO no cambia.
 
 ## 10. Despliegue
-- **M0 a M4:** local en la Mac (`uv run ...`). El bot de Telegram funciona sin URL pública.
-- **M5:** servidor pequeño siempre encendido con Docker Compose. Tailscale une Mac, iPhone y servidor en una red privada. El único endpoint público es el MCP remoto (Claude se conecta desde la nube de Anthropic, no desde tu teléfono), siempre con OAuth y HTTPS.
+- **M0 a M4:** local en la Mac (`pnpm ...`). El bot de Telegram funciona sin URL pública.
+- **M5:** servidor pequeño siempre encendido con Docker Compose (imágenes basadas en Node). Tailscale une Mac, iPhone y servidor en una red privada. El único endpoint público es el MCP remoto (Claude se conecta desde la nube de Anthropic, no desde tu teléfono), siempre con OAuth y HTTPS.
 - **Futuro:** servidor en casa (mini PC) con Home Assistant y ARCO.
 - **Datos:** `ARCO_DATA_DIR` (SQLite con eventos, aprobaciones, índice y caches) vive fuera del repo y tiene backup diario. El vault hace push a su repo privado.
 
@@ -201,6 +211,7 @@ Regla: si mañana sale otro asistente o aparato, se conecta a ARCO por MCP o HTT
 3. **¿Servicio o fuente nueva?** Herramienta nueva (`/nueva-herramienta`) con tier y tests, o un servidor MCP existente conectado detrás del motor de políticas.
 4. **¿Asistente nuevo (otra IA)?** Se conecta a ARCO como cliente MCP. Tu memoria viaja contigo.
 5. **¿Algo propio quedó obsoleto?** Se borra sin culpa y su ADR se marca como reemplazado.
+6. **¿Algo que solo existe bien en Python** (embeddings, voz, una librería concreta)? Va como servicio aparte detrás de una herramienta de ARCO, por MCP o HTTP; el núcleo sigue en TypeScript.
 
 ## 12. Referencias (verificadas el 2026-12-19)
 - MCP bajo la Linux Foundation (Agentic AI Foundation): https://www.anthropic.com/news/donating-the-model-context-protocol-and-establishing-of-the-agentic-ai-foundation
@@ -211,3 +222,4 @@ Regla: si mañana sale otro asistente o aparato, se conecta a ARCO por MCP o HTT
 - Meta: Device Access Toolkit https://wearables.developer.meta.com/docs/develop/dat · Meta AI connectors (Connect 2026) https://developers.meta.com/blog/meta-connect-recap-ai-glasses/
 - Siri AI y App Intents (iOS 27.3): https://9to5mac.com/2026/11/03/developers-can-now-create-advanced-app-skills-for-siri-ai
 - Home Assistant MCP Server: https://www.home-assistant.io/integrations/mcp_server/
+- SDK de MCP para TypeScript: https://github.com/modelcontextprotocol/typescript-sdk

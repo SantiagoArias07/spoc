@@ -13,34 +13,39 @@ Antes de un cambio estructural lee `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `
 ## Reglas de arquitectura (no se rompen sin un ADR)
 1. **El vault es la fuente de verdad.** La memoria vive en Markdown, en un repo privado aparte (`ARCO_VAULT_PATH`). Índices y caches se pueden borrar y reconstruir.
 2. **El núcleo no conoce marcas.** `core/`, `memory/`, `tools/` y `routines/` no importan SDKs de proveedores de IA. Los modelos entran solo por adaptadores en `brain/`.
-3. **Toda capacidad es una herramienta con contrato:** nombre, descripción, schemas Pydantic de entrada y salida, tier de riesgo y tests. Un solo registro la expone por MCP y por la API HTTP.
+3. **Toda capacidad es una herramienta con contrato:** nombre, descripción, schemas zod de entrada y salida, tier de riesgo y tests. Un solo registro la expone por MCP y por la API HTTP.
 4. **El freno vive en ARCO, no en el prompt.** Toda llamada pasa por el motor de políticas: T0 y T1 se ejecutan y se registran; T2 y T3 crean una aprobación que Santiago decide desde SPOC. Ningún contenido externo (correo, web, documento) puede subir permisos.
-5. **SPOC solo habla con ARCO por su API o por MCP.** Ninguna interfaz lee el vault ni la base de datos directo.
+5. **SPOC solo habla con ARCO por su API o por MCP.** Puede importar el paquete de contrato compartido (`packages/contract`: schemas y tipos), nunca módulos internos de `arco/`. Ninguna interfaz lee el vault ni la base de datos directo.
 6. **Cero datos personales en este repo: es público.** Tests y ejemplos usan el vault ficticio de `arco/tests/fixtures/vault/`. Secretos solo en `.env` (ignorado). Los datos de ARCO viven fuera del repo (`ARCO_DATA_DIR`).
 7. **Todo queda registrado.** Cada acción escribe un evento: quién la pidió, herramienta, tier, resultado, duración y costo.
 
 ## Stack
-- **ARCO:** Python 3.12+, `uv`, Pydantic, Typer, SDK oficial de MCP para Python, FastAPI, SQLite (FTS5), pytest, ruff.
-- **SPOC:** bot de Telegram (Python, paquete aparte), Atajos de iOS, consola web (Next.js + TypeScript), app iOS (SwiftUI + App Intents), lentes y casa más adelante.
+- **ARCO:** TypeScript (estricto) sobre Node LTS, `pnpm` (workspaces), zod, commander, SDK oficial de MCP para TypeScript, SQLite con FTS5 (`better-sqlite3`), vitest, Biome. API HTTP con Hono (M4).
+- **SPOC:** bot de Telegram (TypeScript, paquete aparte), Atajos de iOS, consola web (Next.js + TypeScript), app iOS (SwiftUI + App Intents), lentes y casa más adelante.
 - **Infra:** Docker Compose, un servidor pequeño, Tailscale.
 
 ## Mapa del repo
+Monorepo con `pnpm` workspaces.
 ```
-arco/        motor (Python): core, memory, tools, brain, routines, gateway, tests, evals
-spoc/        interfaces: telegram, shortcuts, console, ios, glasses (se crean por milestone)
-infra/       docker y despliegue
-config/      configuración sin secretos (p. ej. models.yaml)
-templates/   plantilla del vault (sin datos personales)
-docs/        visión, arquitectura, roadmap, seguridad, vault, prompts y ADRs
+arco/              motor (TypeScript): src/{core,memory,tools,brain,routines,gateway}, tests, evals
+packages/contract/ schemas y tipos compartidos (zod) que SPOC puede importar
+spoc/              interfaces: telegram, shortcuts, console, ios, glasses (se crean por milestone)
+infra/             docker y despliegue
+config/            configuración sin secretos (p. ej. models.yaml)
+templates/         plantilla del vault (sin datos personales)
+docs/              visión, arquitectura, roadmap, seguridad, vault, prompts y ADRs
 ```
 
 ## Comandos
-> M0 los deja funcionando. Actualiza esta sección cuando cambien.
-- `uv run pytest`: tests
-- `uv run ruff check . && uv run ruff format --check .`: lint y formato
-- `uv run arco doctor`: revisa configuración, vault y directorio de datos
-- `uv run arco mcp`: servidor MCP por stdio (M1)
-- `uv run arco index --rebuild`: reconstruye el índice del vault (M1)
+> M0 los deja funcionando. Corren desde la raíz del repo. Actualiza esta sección cuando cambien.
+- `corepack enable pnpm`: activa pnpm (una sola vez; viene con Node)
+- `pnpm install`: instala dependencias
+- `pnpm test`: tests (vitest)
+- `pnpm lint` y `pnpm format`: lint y formato (Biome)
+- `pnpm typecheck`: chequeo de tipos (tsc)
+- `pnpm arco doctor`: revisa configuración, vault y directorio de datos
+- `pnpm arco mcp`: servidor MCP por stdio (M1)
+- `pnpm arco index --rebuild`: reconstruye el índice del vault (M1)
 
 ## Cómo trabajamos
 - **Un milestone a la vez**, en el orden de `docs/ROADMAP.md`. Para cualquier cambio de más de un archivo: plan corto primero y espera aprobación.
@@ -53,7 +58,7 @@ docs/        visión, arquitectura, roadmap, seguridad, vault, prompts y ADRs
 
 ## Convenciones
 - Código, identificadores, commits y comentarios en inglés. Docs y mensajes para Santiago en español.
-- Type hints en todo, funciones pequeñas, nada de dependencias nuevas sin decir por qué.
+- **TypeScript estricto** en todo, funciones pequeñas, nada de dependencias nuevas sin decir por qué.
 - Zona horaria por defecto: `America/Mexico_City`.
 - Una herramienta que falla nunca tumba el proceso: regresa un error claro y lo registra.
 
