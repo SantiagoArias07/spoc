@@ -1,18 +1,12 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-*.egg-info/
+# Node / TypeScript
+node_modules/
 dist/
 build/
-.coverage
-htmlcov/
+*.tsbuildinfo
+coverage/
+.husky/_/
 
-# Node (consola web, más adelante)
-node_modules/
+# Next.js (consola web, más adelante)
 .next/
 out/
 
@@ -21,9 +15,9 @@ out/
 **/.env
 *.pem
 *.key
-secrets/
-data/
-# Vault REAL fuera del repo (~/spoc-vault); la PLANTILLA templates/vault SÍ se versiona.
+# Anclados a la raíz para no tapar carpetas legítimas (p. ej. templates/vault).
+/secrets/
+/data/
 /vault/
 /spoc-vault/
 *.sqlite

@@ -7,7 +7,7 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 ---
 
 ## Fase 0 · Despegue (hoy, sin código)
-- [ ] Kit de docs en el repo (primer commit).
+- [x] Kit de docs en el repo (primer commit).
 - [ ] Vault privado creado desde `templates/vault/` y clonado en `~/spoc-vault` (ver `docs/VAULT.md`).
 - [ ] Entrevista del vault hecha (prompt V de `docs/PROMPTS.md`).
 - [ ] Claude Duet activo con Gmail y Google Calendar, con su brief matutino. *Rentado: ARCO no rehace esto.*
@@ -18,21 +18,21 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 ## Fase 1 · Cimientos
 
 ### M0 · Repo listo (1 a 2 días)
-- [ ] Proyecto Python en `arco/` con uv, layout `src/`, CLI `arco` (`--version`, `doctor`).
-- [ ] Configuración por `.env` (vault, directorio de datos, zona horaria, solo lectura).
-- [ ] Esqueleto de módulos según `docs/ARCHITECTURE.md`.
-- [ ] Vault ficticio para tests en `arco/tests/fixtures/vault/`.
-- [ ] ruff, pytest, pre-commit (ruff + gitleaks) y GitHub Actions.
-- [ ] AGENTS.md (Comandos) y README (Quickstart) actualizados.
+- [x] Proyecto TypeScript en `arco/` con pnpm (workspace), layout `src/`, CLI `arco` (`--version`, `doctor`).
+- [x] Configuración por `.env` (vault, directorio de datos, zona horaria, solo lectura).
+- [x] Esqueleto de módulos según `docs/ARCHITECTURE.md`.
+- [x] Vault ficticio para tests en `arco/tests/fixtures/vault/`.
+- [x] Biome, vitest, husky + lint-staged (Biome + gitleaks) y GitHub Actions.
+- [x] AGENTS.md (Comandos) y README (Quickstart) actualizados.
 
-**Hecho cuando:** `uv run arco doctor` pasa contra una copia del vault de fixtures y CI está en verde.
+**Hecho cuando:** `pnpm arco doctor` pasa contra una copia del vault de fixtures y CI está en verde.
 
 ### M1 · Memoria + MCP local (semana 1)
 - [ ] Lectura y escritura de notas con frontmatter; commits automáticos en el vault.
 - [ ] Índice SQLite FTS5 reconstruible (`arco index --rebuild`).
 - [ ] Registro de eventos.
 - [ ] Motor de políticas (T0 a T3, ⛔, `ARCO_READ_ONLY`) y aprobaciones (`arco approvals ...`).
-- [ ] Registro único de herramientas (`@tool`) y `arco tools list`.
+- [ ] Registro único de herramientas (`defineTool`) y `arco tools list`.
 - [ ] Herramientas: `memory_search`, `memory_read`, `inbox_capture`, `journal_append`, `memory_propose_update`.
 - [ ] Servidor MCP por stdio (`arco mcp`), `.mcp.json` y guía para Claude Desktop.
 - [ ] Tests de políticas y de inyección.

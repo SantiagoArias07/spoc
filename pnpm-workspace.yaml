@@ -1,0 +1,4 @@
+packages:
+  - arco
+  - packages/*
+  - spoc/*
