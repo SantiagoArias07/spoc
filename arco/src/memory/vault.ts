@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -6,6 +7,10 @@ import { parseNote, serializeNote } from "./frontmatter";
 import { DEFAULT_LAYOUT, type Frontmatter, type Note, type VaultLayout } from "./models";
 
 const exec = promisify(execFile);
+
+/** Stable content fingerprint, used to detect that a note changed since a proposal. */
+export const contentHash = (text: string): string =>
+  createHash("sha256").update(text).digest("hex");
 
 /** Every ARCO write is attributed to this identity (docs/VAULT.md). */
 export const ARCO_AUTHOR = { name: "ARCO", email: "arco@localhost" } as const;

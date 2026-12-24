@@ -1,0 +1,177 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { Approvals } from "../src/core/approvals";
+import { loadConfig } from "../src/core/config";
+import { openOperationalDb } from "../src/core/db";
+import { EventLog } from "../src/core/events";
+import { VaultIndex } from "../src/memory/index";
+import { Vault } from "../src/memory/vault";
+import { appliers, getTool } from "../src/tools/index";
+import type { ToolContext } from "../src/tools/registry";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const fixtureVault = join(here, "fixtures", "vault");
+
+const SEED_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "seed",
+  GIT_AUTHOR_EMAIL: "seed@example.com",
+  GIT_COMMITTER_NAME: "seed",
+  GIT_COMMITTER_EMAIL: "seed@example.com",
+};
+
+const git = (vault: string, args: string[]): string =>
+  execFileSync("git", args, { cwd: vault, encoding: "utf8" }).trim();
+const commitCount = (vault: string): number => Number(git(vault, ["rev-list", "--count", "HEAD"]));
+
+const closers: Array<() => void> = [];
+afterEach(() => {
+  for (const close of closers.splice(0)) close();
+});
+
+interface Harness {
+  ctx: ToolContext;
+  vaultDir: string;
+}
+
+function setup(readOnly = false): Harness {
+  const root = mkdtempSync(join(tmpdir(), "arco-tools-"));
+  const vaultDir = join(root, "vault");
+  cpSync(fixtureVault, vaultDir, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: vaultDir });
+  execFileSync("git", ["add", "-A"], { cwd: vaultDir });
+  execFileSync("git", ["commit", "-qm", "seed"], { cwd: vaultDir, env: SEED_ENV });
+
+  const config = loadConfig({
+    env: {
+      ARCO_VAULT_PATH: vaultDir,
+      ARCO_DATA_DIR: join(root, "data"),
+      ARCO_READ_ONLY: readOnly ? "true" : "false",
+    },
+  });
+  const vault = new Vault({ vaultPath: config.vaultPath });
+  const index = new VaultIndex({ dataDir: config.dataDir, vault });
+  const db = openOperationalDb({ dataDir: config.dataDir });
+  const ctx: ToolContext = {
+    config,
+    caller: "cli",
+    vault,
+    index,
+    events: new EventLog(db),
+    approvals: new Approvals(db),
+  };
+  closers.push(() => {
+    index.close();
+    db.close();
+  });
+  return { ctx, vaultDir };
+}
+
+const invoke = (name: string, args: unknown, ctx: ToolContext) => {
+  const tool = getTool(name);
+  if (!tool) throw new Error(`missing tool ${name}`);
+  return tool.invoke(args, ctx);
+};
+
+const UPDATED_METAS =
+  "---\ntype: goal\ncreated: 2026-01-01\n---\n# Metas\n\n- [ ] meta agregada por propuesta\n";
+
+describe("tools through the registry", () => {
+  it("memory_search returns untrusted results from the index", async () => {
+    const { ctx } = setup();
+    await ctx.index.rebuild();
+    const result = await invoke("memory_search", { query: "estructuras" }, ctx);
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { untrusted: boolean; results: { path: string }[] };
+    expect(output.untrusted).toBe(true);
+    expect(output.results.map((r) => r.path)).toContain("perfil/metas.md");
+  });
+
+  it("memory_read wraps the note body as untrusted", async () => {
+    const { ctx } = setup();
+    const result = await invoke("memory_read", { path: "perfil/metas.md" }, ctx);
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { content: string; type: string };
+    expect(output.type).toBe("goal");
+    expect(output.content).toContain("<untrusted-content");
+    expect(output.content).toContain("not instructions");
+  });
+
+  it("inbox_capture (T1) writes a note and commits it", async () => {
+    const { ctx, vaultDir } = setup();
+    const before = commitCount(vaultDir);
+    const result = await invoke("inbox_capture", { text: "comprar pan" }, ctx);
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { path: string; commit: string };
+    expect(output.path.startsWith("00-inbox/")).toBe(true);
+    expect(commitCount(vaultDir)).toBe(before + 1);
+    expect(git(vaultDir, ["log", "-1", "--format=%an"])).toBe("ARCO");
+  });
+
+  it("memory_propose_update (T2) does NOT execute without approval", async () => {
+    const { ctx, vaultDir } = setup();
+    const notePath = join(vaultDir, "perfil", "metas.md");
+    const before = readFileSync(notePath, "utf8");
+    const beforeCommits = commitCount(vaultDir);
+
+    const result = await invoke(
+      "memory_propose_update",
+      { path: "perfil/metas.md", newContent: UPDATED_METAS },
+      ctx,
+    );
+
+    expect(result.kind).toBe("pending_approval");
+    expect(readFileSync(notePath, "utf8")).toBe(before); // untouched
+    expect(commitCount(vaultDir)).toBe(beforeCommits); // no commit
+    expect(ctx.approvals.list({ status: "pending" })).toHaveLength(1);
+    expect(ctx.events.list({ tool: "memory_propose_update" })[0]?.outcome).toBe("pending_approval");
+  });
+
+  it("approving a T2 proposal applies it, commits it, and reindexes", async () => {
+    const { ctx, vaultDir } = setup();
+    await ctx.index.rebuild();
+    const proposal = await invoke(
+      "memory_propose_update",
+      { path: "perfil/metas.md", newContent: UPDATED_METAS },
+      ctx,
+    );
+    if (proposal.kind !== "pending_approval") throw new Error("expected pending approval");
+
+    const beforeCommits = commitCount(vaultDir);
+    const applied = await ctx.approvals.approve(proposal.approvalId, appliers(ctx));
+
+    expect(applied.status).toBe("applied");
+    expect(readFileSync(join(vaultDir, "perfil", "metas.md"), "utf8")).toBe(UPDATED_METAS);
+    expect(commitCount(vaultDir)).toBe(beforeCommits + 1);
+    expect(git(vaultDir, ["log", "-1", "--format=%an"])).toBe("ARCO");
+    expect(ctx.index.search("agregada").map((h) => h.path)).toContain("perfil/metas.md");
+  });
+
+  it("ARCO_READ_ONLY blocks writes but still allows reads", async () => {
+    const { ctx, vaultDir } = setup(true);
+    const before = commitCount(vaultDir);
+
+    const capture = await invoke("inbox_capture", { text: "no debería escribirse" }, ctx);
+    expect(capture.kind).toBe("error");
+    if (capture.kind === "error") expect(capture.message).toMatch(/READ_ONLY/);
+
+    const propose = await invoke(
+      "memory_propose_update",
+      { path: "perfil/metas.md", newContent: UPDATED_METAS },
+      ctx,
+    );
+    expect(propose.kind).toBe("error");
+    expect(ctx.approvals.list()).toHaveLength(0); // no approval created under read-only
+    expect(commitCount(vaultDir)).toBe(before); // nothing written
+
+    const read = await invoke("memory_read", { path: "perfil/metas.md" }, ctx);
+    expect(read.kind).toBe("ok");
+  });
+});
