@@ -22,7 +22,12 @@ Claude Desktop no tiene “directorio del proyecto”, así que **todo va con ru
   "mcpServers": {
     "arco": {
       "command": "/RUTA/ABSOLUTA/A/node",
-      "args": ["--import", "tsx", "/RUTA/ABSOLUTA/A/spoc-stable/arco/src/cli.ts", "mcp"],
+      "args": [
+        "--import",
+        "/RUTA/ABSOLUTA/A/spoc-stable/node_modules/tsx/dist/loader.mjs",
+        "/RUTA/ABSOLUTA/A/spoc-stable/arco/src/cli.ts",
+        "mcp"
+      ],
       "env": {
         "ARCO_VAULT_PATH": "/Users/tu-usuario/spoc-vault",
         "ARCO_DATA_DIR": "/Users/tu-usuario/.arco"
@@ -32,7 +37,8 @@ Claude Desktop no tiene “directorio del proyecto”, así que **todo va con ru
 }
 ```
 
-- La ruta de `node`: `which node` (o la de tu versión LTS). `tsx` tiene que estar instalado (`pnpm install` en el checkout).
+- La ruta de `node`: `which node` (o la de tu versión LTS).
+- **El loader de `tsx` va con ruta absoluta** (`…/node_modules/tsx/dist/loader.mjs`), no `--import tsx`: Claude Desktop arranca el proceso desde `/`, y `--import tsx` busca el paquete desde ahí y falla con `Cannot find package 'tsx' imported from /`. La ruta absoluta lo resuelve estés donde estés. (`pnpm install` en el checkout deja ese archivo.)
 - **Usa un checkout estable en `main`, no tu repo de trabajo.** Si Claude Desktop apunta a la carpeta donde desarrollas, cuando estés a medias de M2 usará código a medio hacer. Mantén una copia aparte fija en `main` (p. ej. `spoc-stable`, un `git worktree` o un clon) y apunta ahí; actualízala a propósito cuando una versión esté lista.
 - `ARCO_VAULT_PATH` y `ARCO_DATA_DIR` **absolutos** y explícitos: ese es el único lugar donde apunta al vault real.
 
