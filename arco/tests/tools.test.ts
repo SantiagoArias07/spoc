@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { runApprove, type Tty } from "../src/approvals-cli";
 import { Approvals } from "../src/core/approvals";
 import { loadConfig } from "../src/core/config";
 import { openOperationalDb } from "../src/core/db";
 import { EventLog } from "../src/core/events";
 import { VaultIndex } from "../src/memory/index";
-import { Vault } from "../src/memory/vault";
+import { contentHash, Vault } from "../src/memory/vault";
 import { appliers, getTool } from "../src/tools/index";
 import type { ToolContext } from "../src/tools/registry";
 
@@ -173,5 +174,26 @@ describe("tools through the registry", () => {
 
     const read = await invoke("memory_read", { path: "perfil/metas.md" }, ctx);
     expect(read.kind).toBe("ok");
+  });
+
+  it("ARCO_READ_ONLY blocks approving a pending change (stays pending, no write)", async () => {
+    const { ctx, vaultDir } = setup(true); // read-only
+    const baseHash = contentHash(await ctx.vault.readRaw("perfil/metas.md"));
+    const approval = ctx.approvals.create({
+      tool: "memory_propose_update",
+      tier: "T2",
+      caller: "cli",
+      action: { path: "perfil/metas.md", newContent: UPDATED_METAS, baseHash, message: "update" },
+      summary: "change perfil/metas.md",
+    });
+    const before = commitCount(vaultDir);
+    const tty: Tty = { isTty: true, ask: async () => String(approval.id) };
+
+    const outcome = await runApprove(approval.id, ctx, tty, appliers(ctx));
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.message).toMatch(/read.?only/i);
+    expect(ctx.approvals.get(approval.id)?.status).toBe("pending");
+    expect(commitCount(vaultDir)).toBe(before);
   });
 });

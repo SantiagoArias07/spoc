@@ -205,7 +205,11 @@ export function getTool(name: string): RegisteredTool | undefined {
 export function appliers(ctx: ToolContext): Record<string, Applier> {
   const out: Record<string, Applier> = {};
   for (const tool of registry.values()) {
-    if (tool.isApprovalTool) out[tool.spec.name] = (action) => tool.apply(action, ctx);
+    if (!tool.isApprovalTool) continue;
+    out[tool.spec.name] = (action) =>
+      ctx.config.readOnly
+        ? Promise.reject(new Error(`ARCO_READ_ONLY blocks applying ${tool.spec.name}`))
+        : tool.apply(action, ctx);
   }
   return out;
 }

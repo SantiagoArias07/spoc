@@ -46,6 +46,8 @@ export async function runApprove(
   const approval = ctx.approvals.get(id);
   if (!approval) return fail(`approval ${id} not found`);
   if (approval.status !== "pending") return fail(`approval ${id} is ${approval.status}`);
+  if (ctx.config.readOnly)
+    return fail(`ARCO_READ_ONLY is set; approving is blocked. Approval ${id} stays pending.`);
   if (!tty.isTty)
     return fail("approvals require an interactive terminal (no TTY); nothing applied");
   const answer = await tty.ask(`Type the id (${id}) to approve: `);

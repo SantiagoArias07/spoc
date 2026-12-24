@@ -12,11 +12,11 @@ afterEach(() => {
   for (const db of dbs.splice(0)) db.close();
 });
 
-/** A context that only wires approvals — all that the approvals CLI touches. */
-function context(): ToolContext {
+/** A context that only wires config + approvals — all that the approvals CLI touches. */
+function context(readOnly = false): ToolContext {
   const db = openOperationalDb({ dataDir: mkdtempSync(join(tmpdir(), "arco-cli-")) });
   dbs.push(db);
-  return { approvals: new Approvals(db) } as unknown as ToolContext;
+  return { config: { readOnly }, approvals: new Approvals(db) } as unknown as ToolContext;
 }
 
 const noTty: Tty = { isTty: false, ask: async () => "unused" };
