@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 
-export type Outcome = "ok" | "error" | "pending_approval" | "forbidden" | "read_only";
+export type Outcome =
+  "ok" | "error" | "pending_approval" | "forbidden" | "read_only" | "applied" | "rejected";
 
 export interface EventInput {
   caller: string;

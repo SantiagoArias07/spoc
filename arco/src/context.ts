@@ -17,13 +17,14 @@ export function createRuntime(caller: Caller): Runtime {
   const vault = new Vault({ vaultPath: config.vaultPath });
   const index = new VaultIndex({ dataDir: config.dataDir, vault });
   const db = openOperationalDb({ dataDir: config.dataDir });
+  const events = new EventLog(db);
   const ctx: ToolContext = {
     config,
     caller,
     vault,
     index,
-    events: new EventLog(db),
-    approvals: new Approvals(db),
+    events,
+    approvals: new Approvals(db, { events }),
   };
   return {
     ctx,

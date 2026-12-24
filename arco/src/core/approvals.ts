@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { EventLog, Outcome } from "./events";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "applied" | "failed";
 
@@ -69,10 +70,28 @@ function toApproval(row: ApprovalDbRow): Approval {
  * exactly as for a direct write. Nothing executes without Santiago's decision.
  */
 export class Approvals {
+  private readonly now: () => Date;
+  private readonly events: EventLog | undefined;
+
   constructor(
     private readonly db: Database.Database,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    options: { events?: EventLog; now?: () => Date } = {},
+  ) {
+    this.now = options.now ?? (() => new Date());
+    this.events = options.events;
+  }
+
+  private log(approval: Approval, outcome: Outcome): void {
+    this.events?.record({
+      caller: approval.caller,
+      tool: approval.tool,
+      tier: approval.tier,
+      argsSummary: { approvalId: approval.id },
+      outcome,
+      approvalId: approval.id,
+      durationMs: 0,
+    });
+  }
 
   create(input: ApprovalInput): Approval {
     const createdAt = this.now();
@@ -127,7 +146,9 @@ export class Approvals {
     this.db
       .prepare("UPDATE approvals SET status = 'rejected', decided_at = ? WHERE id = ?")
       .run(this.now().toISOString(), id);
-    return this.require(id);
+    const rejected = this.require(id);
+    this.log(rejected, "rejected");
+    return rejected;
   }
 
   /** Approve and run the stored action via its tool applier. Throws if not pending. */
@@ -140,13 +161,16 @@ export class Approvals {
 
     const applier = appliers[current.tool];
     if (!applier) {
-      this.finish(id, "failed", { error: `no applier registered for ${current.tool}` });
+      this.log(this.finish(id, "failed", { error: `no applier for ${current.tool}` }), "error");
       throw new Error(`no applier registered for ${current.tool}`);
     }
     try {
-      return this.finish(id, "applied", await applier(current.action));
+      const applied = this.finish(id, "applied", await applier(current.action));
+      this.log(applied, "applied");
+      return applied;
     } catch (error) {
-      this.finish(id, "failed", { error: error instanceof Error ? error.message : String(error) });
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(this.finish(id, "failed", { error: message }), "error");
       throw error;
     }
   }

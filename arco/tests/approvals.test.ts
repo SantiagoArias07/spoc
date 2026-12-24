@@ -72,12 +72,27 @@ describe("Approvals", () => {
 
   it("expires a pending approval after its TTL and refuses to apply it", async () => {
     let now = new Date("2026-01-01T00:00:00Z");
-    const approvals = new Approvals(openDb(), () => now);
+    const approvals = new Approvals(openDb(), { now: () => now });
     const created = approvals.create({ ...sample, ttlMs: 60_000 });
 
     now = new Date("2026-01-02T00:00:00Z");
     expect(approvals.get(created.id)?.status).toBe("expired");
     await expect(approvals.approve(created.id, {})).rejects.toThrow(/is expired/);
+  });
+
+  it("logs an event when approved and when rejected (AGENTS rule 7)", async () => {
+    const db = openDb();
+    const events = new EventLog(db);
+    const approvals = new Approvals(db, { events });
+
+    const approved = approvals.create(sample);
+    await approvals.approve(approved.id, { memory_propose_update: async () => ({ commit: "x" }) });
+    const rejected = approvals.create(sample);
+    approvals.reject(rejected.id);
+
+    const outcomes = events.list().map((event) => event.outcome);
+    expect(outcomes).toContain("applied");
+    expect(outcomes).toContain("rejected");
   });
 });
 
