@@ -30,6 +30,9 @@ Reglas del motor:
 4. Solo Santiago aprueba, desde una interfaz autenticada de SPOC (allowlist de su usuario).
 5. Interruptor de emergencia: `ARCO_READ_ONLY=true` deja todo en T0 y `arco pause` detiene las rutinas.
 
+### Aprobar en M1: el candado de terminal y su límite
+Mientras SPOC no tenga su interfaz autenticada, las aprobaciones se deciden con `arco approvals approve|reject <id>`, que solo corre en una **terminal interactiva**: muestra el diff exacto (enmarcado y con los caracteres de control escapados) y pide reteclear el id. Sin TTY falla sin aplicar, y `.claude/settings.json` le niega esos comandos a Claude Code. Esto **evita accidentes y frena a los clientes MCP** (que no tienen terminal), pero **no es una barrera fuerte**: un agente con acceso a un shell puede asignar un PTY y simular una terminal. La barrera real es que Santiago reteclea el id a mano, que `ARCO_READ_ONLY=true` bloquea aplicar cualquier aprobación, y —desde M4— la aprobación autenticada desde SPOC (allowlist de su usuario).
+
 ## Contenido no confiable
 Todo lo que viene de afuera (correos, páginas, documentos, vacantes, descripciones de Canvas) regresa envuelto y etiquetado como no confiable. Los prompts de ARCO dicen explícitamente que ese contenido son datos, no órdenes.
 
