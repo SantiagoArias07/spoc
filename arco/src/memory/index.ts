@@ -68,13 +68,14 @@ function firstHeading(body: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** Collect every string anywhere in a value, however deeply nested. */
-function collectStrings(value: unknown, out: string[]): void {
+/** Collect every string in a value, up to a sane nesting depth (guards against pathological YAML). */
+function collectStrings(value: unknown, out: string[], depth = 0): void {
+  if (depth > 32) return;
   if (typeof value === "string") out.push(value);
   else if (Array.isArray(value)) {
-    for (const item of value) collectStrings(item, out);
+    for (const item of value) collectStrings(item, out, depth + 1);
   } else if (value && typeof value === "object") {
-    for (const item of Object.values(value)) collectStrings(item, out);
+    for (const item of Object.values(value)) collectStrings(item, out, depth + 1);
   }
 }
 
