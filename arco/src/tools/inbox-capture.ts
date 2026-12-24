@@ -18,7 +18,12 @@ export const inboxCapture = defineTool(
   async (input, ctx) => {
     const { date, hhmm } = zonedParts(new Date(), ctx.config.timezone);
     const slug = slugify(input.title ?? input.text) || "nota";
-    const rel = `${ctx.vault.layout.inbox}/${date}-${hhmm}-${slug}.md`;
+    const base = `${ctx.vault.layout.inbox}/${date}-${hhmm}-${slug}`;
+    // Never overwrite: if this name is taken, try -2, -3, …
+    let rel = `${base}.md`;
+    for (let n = 2; await ctx.vault.exists(rel); n++) {
+      rel = `${base}-${n}.md`;
+    }
     const body = `${input.title ? `# ${input.title}\n\n` : ""}${input.text}\n`;
     const result = await ctx.vault.writeNote(
       rel,

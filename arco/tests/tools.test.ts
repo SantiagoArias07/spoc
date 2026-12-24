@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,8 @@ import { Approvals } from "../src/core/approvals";
 import { loadConfig } from "../src/core/config";
 import { openOperationalDb } from "../src/core/db";
 import { EventLog } from "../src/core/events";
+import { slugify } from "../src/core/text";
+import { zonedParts } from "../src/core/time";
 import { VaultIndex } from "../src/memory/index";
 import { contentHash, Vault } from "../src/memory/vault";
 import { appliers, getTool } from "../src/tools/index";
@@ -155,6 +157,22 @@ describe("tools through the registry", () => {
     if (result.kind !== "ok") return;
     const output = result.output as { path: string };
     expect(output.path).toMatch(/^00-inbox\/\d{4}-\d{2}-\d{2}-\d{4}-analisis-de-datos\.md$/);
+  });
+
+  it("inbox_capture never overwrites an existing note (adds a suffix)", async () => {
+    const { ctx, vaultDir } = setup();
+    const title = "Reunión de equipo";
+    const { date, hhmm } = zonedParts(new Date(), ctx.config.timezone);
+    const base = `${date}-${hhmm}-${slugify(title)}`;
+    const collision = join(vaultDir, "00-inbox", `${base}.md`);
+    writeFileSync(collision, "ya existe\n");
+
+    const result = await invoke("inbox_capture", { title, text: "no pisar" }, ctx);
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { path: string };
+    expect(output.path).not.toBe(`00-inbox/${base}.md`);
+    expect(readFileSync(collision, "utf8")).toBe("ya existe\n"); // original untouched
   });
 
   it("inbox_capture succeeds even if the index refresh fails (write already committed)", async () => {
