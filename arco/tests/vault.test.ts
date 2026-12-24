@@ -1,0 +1,94 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { Vault } from "../src/memory/vault";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const fixtureVault = join(here, "fixtures", "vault");
+
+const SEED_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "seed",
+  GIT_AUTHOR_EMAIL: "seed@example.com",
+  GIT_COMMITTER_NAME: "seed",
+  GIT_COMMITTER_EMAIL: "seed@example.com",
+};
+
+/** A temp clone of the fixture vault, initialized as a git repo with one seed commit. */
+function setupVault(): string {
+  const vault = join(mkdtempSync(join(tmpdir(), "arco-vault-")), "vault");
+  cpSync(fixtureVault, vault, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: vault });
+  execFileSync("git", ["add", "-A"], { cwd: vault });
+  execFileSync("git", ["commit", "-qm", "seed"], { cwd: vault, env: SEED_ENV });
+  return vault;
+}
+
+const git = (vault: string, args: string[]): string =>
+  execFileSync("git", args, { cwd: vault, encoding: "utf8" }).trim();
+const commitCount = (vault: string): number => Number(git(vault, ["rev-list", "--count", "HEAD"]));
+
+describe("Vault", () => {
+  it("reads and parses a note", async () => {
+    const v = new Vault({ vaultPath: setupVault() });
+    const note = await v.read("perfil/metas.md");
+    expect(note.frontmatter.type).toBe("goal");
+    expect(note.body).toContain("Este semestre");
+  });
+
+  it("writes a new note as one ARCO-authored commit", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const before = commitCount(vault);
+
+    const res = await v.writeNote(
+      "00-inbox/nota.md",
+      { type: "note", created: "2026-12-24" },
+      "# Hola\n",
+      "capture: nota",
+    );
+
+    expect(res.committed).toBe(true);
+    expect(existsSync(join(vault, "00-inbox", "nota.md"))).toBe(true);
+    expect(commitCount(vault)).toBe(before + 1);
+    expect(git(vault, ["log", "-1", "--format=%an <%ae>"])).toBe("ARCO <arco@localhost>");
+    expect(git(vault, ["log", "-1", "--format=%s"])).toBe("capture: nota");
+
+    const back = await v.read("00-inbox/nota.md");
+    expect(back.frontmatter.type).toBe("note");
+  });
+
+  it("does not create a commit when content is unchanged", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    await v.writeRaw("00-inbox/x.md", "same\n", "first");
+    const count = commitCount(vault);
+
+    const res = await v.writeRaw("00-inbox/x.md", "same\n", "second");
+    expect(res.committed).toBe(false);
+    expect(commitCount(vault)).toBe(count);
+  });
+
+  it("refuses to escape the vault", async () => {
+    const v = new Vault({ vaultPath: setupVault() });
+    await expect(v.readRaw("../secret.txt")).rejects.toThrow(/escapes the vault/);
+    await expect(v.writeRaw("../evil.md", "x", "m")).rejects.toThrow(/escapes the vault/);
+  });
+
+  it("serializes concurrent writes into separate commits", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const before = commitCount(vault);
+
+    await Promise.all([
+      v.writeRaw("00-inbox/a.md", "a\n", "write a"),
+      v.writeRaw("00-inbox/b.md", "b\n", "write b"),
+      v.writeRaw("00-inbox/c.md", "c\n", "write c"),
+    ]);
+
+    expect(commitCount(vault)).toBe(before + 3);
+  });
+});

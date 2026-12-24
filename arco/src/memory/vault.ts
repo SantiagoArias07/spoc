@@ -1,2 +1,131 @@
-// Read/write Markdown notes with frontmatter; one git commit per ARCO write. Arrives in M1.
-export {};
+import { execFile } from "node:child_process";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { promisify } from "node:util";
+import { parseNote, serializeNote } from "./frontmatter";
+import { DEFAULT_LAYOUT, type Frontmatter, type Note, type VaultLayout } from "./models";
+
+const exec = promisify(execFile);
+
+/** Every ARCO write is attributed to this identity (docs/VAULT.md). */
+export const ARCO_AUTHOR = { name: "ARCO", email: "arco@localhost" } as const;
+
+export interface VaultOptions {
+  vaultPath: string;
+  layout?: VaultLayout;
+}
+
+export interface CommitResult {
+  /** False when the write produced no change (nothing to commit). */
+  committed: boolean;
+  /** HEAD commit sha after the operation. */
+  commit: string;
+  paths: string[];
+}
+
+const toPosix = (p: string): string => p.replaceAll("\\", "/");
+
+/**
+ * Read/write access to the Markdown vault. Every write is one git commit authored
+ * by ARCO, so the whole history is revertible. Writes are serialized through an
+ * in-process queue so concurrent tool calls never interleave git operations.
+ */
+export class Vault {
+  readonly vaultPath: string;
+  readonly layout: VaultLayout;
+  private writeChain: Promise<unknown> = Promise.resolve();
+
+  constructor(options: VaultOptions) {
+    this.vaultPath = resolve(options.vaultPath);
+    this.layout = options.layout ?? DEFAULT_LAYOUT;
+  }
+
+  /** Resolve a vault-relative path to an absolute one, refusing to escape the vault. */
+  resolve(relPath: string): string {
+    const abs = resolve(this.vaultPath, relPath);
+    const rel = relative(this.vaultPath, abs);
+    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+      throw new Error(`path escapes the vault: ${relPath}`);
+    }
+    return abs;
+  }
+
+  async exists(relPath: string): Promise<boolean> {
+    try {
+      await stat(this.resolve(relPath));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async readRaw(relPath: string): Promise<string> {
+    return readFile(this.resolve(relPath), "utf8");
+  }
+
+  /** Read and parse a note. Throws if the file is missing or its frontmatter is invalid. */
+  async read(relPath: string): Promise<Note> {
+    return parseNote(await this.readRaw(relPath), toPosix(relPath));
+  }
+
+  /** Write raw markdown to a path and commit it. */
+  async writeRaw(relPath: string, content: string, message: string): Promise<CommitResult> {
+    return this.enqueue(async () => {
+      const abs = this.resolve(relPath);
+      await mkdir(dirname(abs), { recursive: true });
+      await writeFile(abs, content, "utf8");
+      return this.commitPath(toPosix(relPath), message);
+    });
+  }
+
+  /** Serialize a note (frontmatter + body) to a path and commit it. */
+  async writeNote(
+    relPath: string,
+    frontmatter: Frontmatter,
+    body: string,
+    message: string,
+  ): Promise<CommitResult> {
+    return this.writeRaw(relPath, serializeNote(frontmatter, body), message);
+  }
+
+  private async commitPath(relPath: string, message: string): Promise<CommitResult> {
+    await this.git(["add", "--", relPath]);
+    const status = await this.git(["status", "--porcelain", "--", relPath]);
+    if (status.trim() === "") {
+      return { committed: false, commit: await this.head(), paths: [relPath] };
+    }
+    await this.git(["commit", "-m", message, "--", relPath]);
+    return { committed: true, commit: await this.head(), paths: [relPath] };
+  }
+
+  private head(): Promise<string> {
+    return this.git(["rev-parse", "HEAD"]).then((s) => s.trim());
+  }
+
+  private async git(args: string[]): Promise<string> {
+    const { stdout } = await exec("git", args, {
+      cwd: this.vaultPath,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      // Author and committer, so commits work even without a global git identity.
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: ARCO_AUTHOR.name,
+        GIT_AUTHOR_EMAIL: ARCO_AUTHOR.email,
+        GIT_COMMITTER_NAME: ARCO_AUTHOR.name,
+        GIT_COMMITTER_EMAIL: ARCO_AUTHOR.email,
+      },
+    });
+    return stdout;
+  }
+
+  /** Run writes one at a time so git never sees interleaved operations. */
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.writeChain.then(() => fn());
+    this.writeChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+}
