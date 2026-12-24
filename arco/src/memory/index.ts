@@ -48,6 +48,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
 );
 `;
 
+// Bump when the index schema changes; an index.db with a different version is dropped
+// and rebuilt on open, rather than failing with "no such column".
+const SCHEMA_VERSION = 1;
+
 /** Whether a vault-relative path should be indexed. Templates are molds, not memory. */
 export function isIndexablePath(relPath: string, layout: VaultLayout = DEFAULT_LAYOUT): boolean {
   if (!relPath.endsWith(".md")) return false;
@@ -112,7 +116,12 @@ export class VaultIndex {
     this.db = new Database(dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("busy_timeout = 5000");
+    const version = this.db.pragma("user_version", { simple: true }) as number;
+    if (version !== SCHEMA_VERSION) {
+      this.db.exec("DROP TABLE IF EXISTS notes_fts; DROP TABLE IF EXISTS files;");
+    }
     this.db.exec(SCHEMA);
+    this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
   }
 
   close(): void {
@@ -167,10 +176,18 @@ export class VaultIndex {
     return stats;
   }
 
-  /** Index or refresh a single path after a write. No-op for non-indexable paths. */
+  /**
+   * Index or refresh a single path after a write. No-op for non-indexable paths. A refresh
+   * failure is swallowed (logged to stderr): the write already committed and the vault is the
+   * source of truth, so the index — a rebuildable cache — must not turn a saved note into an error.
+   */
   async indexOne(relPath: string): Promise<void> {
     if (!isIndexablePath(relPath, this.vault.layout)) return;
-    await this.indexPath(relPath, emptyStats());
+    try {
+      await this.indexPath(relPath, emptyStats());
+    } catch (error) {
+      process.stderr.write(`arco: index refresh failed for ${relPath}: ${String(error)}\n`);
+    }
   }
 
   /**

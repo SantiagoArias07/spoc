@@ -157,6 +157,17 @@ describe("tools through the registry", () => {
     expect(output.path).toMatch(/^00-inbox\/\d{4}-\d{2}-\d{2}-\d{4}-analisis-de-datos\.md$/);
   });
 
+  it("inbox_capture succeeds even if the index refresh fails (write already committed)", async () => {
+    const { ctx, vaultDir } = setup();
+    const before = commitCount(vaultDir);
+    ctx.index.close(); // force indexOne to fail against a closed database
+
+    const result = await invoke("inbox_capture", { text: "nota importante" }, ctx);
+
+    expect(result.kind).toBe("ok"); // a committed note must not surface as an error
+    expect(commitCount(vaultDir)).toBe(before + 1);
+  });
+
   it("memory_propose_update (T2) does NOT execute without approval", async () => {
     const { ctx, vaultDir } = setup();
     const notePath = join(vaultDir, "perfil", "metas.md");

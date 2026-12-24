@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { VaultIndex } from "../src/memory/index";
 import { Vault } from "../src/memory/vault";
@@ -72,6 +73,31 @@ describe("VaultIndex", () => {
     const stats = await index.rebuild();
     expect(stats.indexed).toBe(7);
     expect(index.search("plantillamarker")).toHaveLength(0);
+  });
+
+  it("self-heals when the stored schema version is stale", async () => {
+    const root = mkdtempSync(join(tmpdir(), "arco-index-"));
+    const vaultDir = join(root, "vault");
+    cpSync(fixtureVault, vaultDir, { recursive: true });
+    const dbFile = join(root, "index.db");
+
+    // Simulate an index.db from an older ARCO: a files table without the `valid` column.
+    const old = new Database(dbFile);
+    old.exec(
+      "CREATE TABLE files (path TEXT PRIMARY KEY, mtime_ms INTEGER, size INTEGER, hash TEXT, indexed_at TEXT)",
+    );
+    old.exec("CREATE VIRTUAL TABLE notes_fts USING fts5(path UNINDEXED, title, tags, body)");
+    old.close();
+
+    const index = new VaultIndex({
+      dataDir: root,
+      vault: new Vault({ vaultPath: vaultDir }),
+      dbFile,
+    });
+    open = index;
+    // Previously threw "no such column: files.valid"; now the stale schema is rebuilt on open.
+    await index.syncIncremental();
+    expect(index.search("estructuras").find((h) => h.path === "perfil/metas.md")?.valid).toBe(true);
   });
 
   it("incremental skips unchanged files", async () => {
