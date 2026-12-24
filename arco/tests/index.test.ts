@@ -46,6 +46,12 @@ describe("VaultIndex", () => {
     expect(index.search("estructuras").map((h) => h.path)).toContain("perfil/metas.md");
   });
 
+  it("indexes frontmatter fields (aliases) so search finds them", async () => {
+    const { index } = build();
+    await index.rebuild();
+    expect(index.search("competencias").map((h) => h.path)).toContain("perfil/habilidades.md");
+  });
+
   it("never indexes templates", async () => {
     const { index, vaultDir } = build();
     mkdirSync(join(vaultDir, "sistema", "plantillas"), { recursive: true });

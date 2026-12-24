@@ -61,6 +61,18 @@ function firstHeading(body: string): string | null {
   return match?.[1] ?? null;
 }
 
+/** All string / string[] frontmatter values joined, so searches hit metadata too (aliases etc.). */
+function frontmatterText(fm: Record<string, unknown>): string {
+  const parts: string[] = [];
+  for (const value of Object.values(fm)) {
+    if (typeof value === "string") parts.push(value);
+    else if (Array.isArray(value)) {
+      for (const item of value) if (typeof item === "string") parts.push(item);
+    }
+  }
+  return parts.join(" ");
+}
+
 /** Turn a free-text query into a safe FTS5 MATCH expression (quoted tokens, implicit AND). */
 function toMatchQuery(query: string): string | null {
   const tokens = query.toLowerCase().match(/[\p{L}\p{N}]+/gu);
@@ -231,7 +243,7 @@ export class VaultIndex {
     });
     this.db
       .prepare("INSERT INTO notes_fts (path, title, tags, body) VALUES (?, ?, ?, ?)")
-      .run(rel, title, (fm.tags ?? []).join(" "), body);
+      .run(rel, title, frontmatterText(fm), body);
     stats.indexed += 1;
   }
 

@@ -104,6 +104,16 @@ describe("tools through the registry", () => {
     expect(output.content).toContain("not instructions");
   });
 
+  it("memory_read returns the frontmatter, wrapped untrusted", async () => {
+    const { ctx } = setup();
+    const result = await invoke("memory_read", { path: "perfil/habilidades.md" }, ctx);
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { content: string };
+    expect(output.content).toContain("<untrusted-content");
+    expect(output.content).toContain("competencias"); // a frontmatter alias, absent from the body
+  });
+
   it("inbox_capture (T1) writes a note and commits it", async () => {
     const { ctx, vaultDir } = setup();
     const before = commitCount(vaultDir);
