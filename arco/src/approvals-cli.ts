@@ -52,8 +52,13 @@ export async function runApprove(
     return fail("approvals require an interactive terminal (no TTY); nothing applied");
   const answer = await tty.ask(`Type the id (${id}) to approve: `);
   if (answer.trim() !== String(id)) return fail("confirmation did not match; nothing applied");
-  const applied = await ctx.approvals.approve(id, appliers);
-  return done(`approved #${id} → ${applied.status}: ${JSON.stringify(applied.result)}`);
+  try {
+    const applied = await ctx.approvals.approve(id, appliers);
+    return done(`approved #${id} → ${applied.status}: ${JSON.stringify(applied.result)}`);
+  } catch (error) {
+    // Apply failed (e.g. the note changed since the proposal). Show the message, not a stack.
+    return fail(error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** Reject an approval, with the same interactive-terminal gate as {@link runApprove}. */

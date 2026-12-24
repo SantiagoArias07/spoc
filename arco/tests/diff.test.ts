@@ -42,4 +42,17 @@ describe("unifiedDiff", () => {
     expect(out).not.toContain(ESC); // no raw ESC byte survives
     expect(out).toContain("\\x1b"); // shown as a visible escape instead
   });
+
+  it("escapes C1 and bidi control characters too", () => {
+    const c1 = String.fromCodePoint(0x85); // NEL (C1 control)
+    const rlo = String.fromCodePoint(0x202e); // right-to-left override
+    const lri = String.fromCodePoint(0x2066); // left-to-right isolate
+    const out = unifiedDiff("uno", `uno\n${rlo}texto-al-reves${lri}${c1}`);
+    expect(out).not.toContain(rlo);
+    expect(out).not.toContain(lri);
+    expect(out).not.toContain(c1);
+    expect(out).toContain("\\u202e");
+    expect(out).toContain("\\u2066");
+    expect(out).toContain("\\x85");
+  });
 });

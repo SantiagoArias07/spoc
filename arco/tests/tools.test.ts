@@ -246,6 +246,27 @@ describe("tools through the registry", () => {
     expect(read.kind).toBe("ok");
   });
 
+  it("approving a stale proposal fails cleanly, with just the message", async () => {
+    const { ctx, vaultDir } = setup();
+    const proposal = await invoke(
+      "memory_propose_update",
+      { path: "perfil/metas.md", newContent: UPDATED_METAS },
+      ctx,
+    );
+    if (proposal.kind !== "pending_approval") throw new Error("expected pending approval");
+    // The note changes after the proposal was queued, so the stored baseHash no longer matches.
+    writeFileSync(
+      join(vaultDir, "perfil", "metas.md"),
+      "---\ntype: goal\ncreated: 2026-01-01\n---\n# Metas\notro cambio\n",
+    );
+    const tty: Tty = { isTty: true, ask: async () => String(proposal.approvalId) };
+
+    const outcome = await runApprove(proposal.approvalId, ctx, tty, appliers(ctx));
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.message).toMatch(/changed since the proposal/);
+  });
+
   it("ARCO_READ_ONLY blocks approving a pending change (stays pending, no write)", async () => {
     const { ctx, vaultDir } = setup(true); // read-only
     const baseHash = contentHash(await ctx.vault.readRaw("perfil/metas.md"));

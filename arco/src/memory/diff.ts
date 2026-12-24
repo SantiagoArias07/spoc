@@ -3,13 +3,30 @@ interface Op {
   line: string;
 }
 
-/** Escape C0 control chars, DEL and ESC (keep tab) so a diff can't rewrite the terminal. */
+/**
+ * Escape anything that could rewrite the terminal or reorder text visually: C0 controls,
+ * DEL, ESC (keeping tab), the C1 range, and the bidi overrides/isolates. These are what let
+ * a crafted note hide or disguise what is being approved.
+ */
 function escapeControls(line: string): string {
   let out = "";
   for (const char of line) {
-    const code = char.charCodeAt(0);
-    const isControl = code <= 0x08 || (code >= 0x0b && code <= 0x1f) || code === 0x7f;
-    out += isControl ? `\\x${code.toString(16).padStart(2, "0")}` : char;
+    const code = char.codePointAt(0) ?? 0;
+    const dangerous =
+      code <= 0x08 ||
+      (code >= 0x0b && code <= 0x1f) ||
+      code === 0x7f ||
+      (code >= 0x80 && code <= 0x9f) ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069);
+    if (!dangerous) {
+      out += char;
+    } else {
+      out +=
+        code <= 0xff
+          ? `\\x${code.toString(16).padStart(2, "0")}`
+          : `\\u${code.toString(16).padStart(4, "0")}`;
+    }
   }
   return out;
 }
