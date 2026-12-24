@@ -126,6 +126,15 @@ describe("tools through the registry", () => {
     expect(git(vaultDir, ["log", "-1", "--format=%an"])).toBe("ARCO");
   });
 
+  it("inbox_capture uses AAAA-MM-DD-HHMM and a diacritic-safe slug", async () => {
+    const { ctx } = setup();
+    const result = await invoke("inbox_capture", { text: "Análisis de datos" }, ctx);
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { path: string };
+    expect(output.path).toMatch(/^00-inbox\/\d{4}-\d{2}-\d{2}-\d{4}-analisis-de-datos\.md$/);
+  });
+
   it("memory_propose_update (T2) does NOT execute without approval", async () => {
     const { ctx, vaultDir } = setup();
     const notePath = join(vaultDir, "perfil", "metas.md");

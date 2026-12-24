@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zonedParts } from "../core/time";
 import type { Frontmatter } from "../memory/models";
 import { defineTool } from "./registry";
 
@@ -12,16 +13,9 @@ export const journalAppend = defineTool(
     output: z.object({ path: z.string(), commit: z.string() }),
   },
   async (input, ctx) => {
-    const now = new Date();
-    const date = now.toISOString().slice(0, 10);
-    const year = date.slice(0, 4);
+    const { date, year, hm } = zonedParts(new Date(), ctx.config.timezone);
     const rel = `${ctx.vault.layout.journal}/${year}/${date}.md`;
-    const time = new Intl.DateTimeFormat("en-GB", {
-      timeZone: ctx.config.timezone,
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(now);
-    const line = `- ${time} ${input.text}`;
+    const line = `- ${hm} ${input.text}`;
 
     let frontmatter: Frontmatter;
     let body: string;
