@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseNote, serializeNote, splitFrontmatter } from "../src/memory/frontmatter";
+import { Frontmatter } from "../src/memory/models";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vault = join(here, "fixtures", "vault");
@@ -36,8 +37,16 @@ describe("parseNote", () => {
     expect(() => parseNote("---\ntype: bogus\ncreated: 2026-01-01\n---\n")).toThrow();
   });
 
-  it("requires created", () => {
-    expect(() => parseNote("---\ntype: note\n---\n")).toThrow();
+  it("requires created for most types, naming the field", () => {
+    const result = Frontmatter.safeParse({ type: "note" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path.includes("created"))).toBe(true);
+    }
+  });
+
+  it("allows a routine without created dates", () => {
+    expect(() => parseNote(read("sistema/rutinas/revision-semanal.md"))).not.toThrow();
   });
 
   it("throws on a document without frontmatter", () => {

@@ -32,19 +32,24 @@ const IsoDate = z.preprocess(
 /**
  * Frontmatter schema. Known keys are typed and validated; any extra keys
  * (e.g. a routine's `schedule`/`tools`) pass through untouched so that reading
- * and rewriting a note never drops data.
+ * and rewriting a note never drops data. `created` is required for every type
+ * except `routine`, whose dates come from its schedule, not a creation date.
  */
 export const Frontmatter = z
   .object({
     type: NoteType,
     status: NoteStatus.optional(),
-    created: IsoDate,
+    created: IsoDate.optional(),
     updated: IsoDate.optional(),
     tags: z.array(z.string()).optional(),
     aliases: z.array(z.string()).optional(),
     generated: z.boolean().optional(),
   })
-  .catchall(z.unknown());
+  .catchall(z.unknown())
+  .refine((fm) => fm.type === "routine" || fm.created !== undefined, {
+    path: ["created"],
+    message: "created is required (ISO date) unless type is routine",
+  });
 export type Frontmatter = z.infer<typeof Frontmatter>;
 
 /** A parsed vault note. `raw` is the original text, kept for hashing and faithful rewrites. */

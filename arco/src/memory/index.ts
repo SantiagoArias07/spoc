@@ -11,6 +11,8 @@ export interface SearchHit {
   path: string;
   title: string;
   snippet: string;
+  /** False when the note's frontmatter is invalid (still searchable, but flagged). */
+  valid: boolean;
 }
 
 export interface IndexStats {
@@ -18,7 +20,7 @@ export interface IndexStats {
   indexed: number;
   /** Markdown files with no frontmatter (folder READMEs etc.) — tracked but not searchable. */
   skipped: number;
-  /** Files whose frontmatter failed validation — tracked but not searchable. */
+  /** Notes with invalid frontmatter — indexed by text but flagged invalid, never dropped. */
   invalid: number;
   /** Files dropped from the index because they vanished or became non-indexable. */
   removed: number;
@@ -34,6 +36,7 @@ CREATE TABLE IF NOT EXISTS files (
   status TEXT,
   title TEXT,
   updated TEXT,
+  valid INTEGER NOT NULL DEFAULT 1,
   indexed_at TEXT NOT NULL
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
@@ -88,6 +91,7 @@ interface FileRow {
   status: string | null;
   title: string | null;
   updated: string | null;
+  valid: number;
   now: string;
 }
 
@@ -173,15 +177,23 @@ export class VaultIndex {
   search(query: string, limit = 10): SearchHit[] {
     const match = toMatchQuery(query);
     if (match === null) return [];
-    return this.db
+    const rows = this.db
       .prepare(
-        `SELECT path, title, snippet(notes_fts, 3, '[', ']', '…', 12) AS snippet
-         FROM notes_fts
+        `SELECT notes_fts.path AS path, notes_fts.title AS title,
+                snippet(notes_fts, 3, '[', ']', '…', 12) AS snippet,
+                files.valid AS valid
+         FROM notes_fts JOIN files ON files.path = notes_fts.path
          WHERE notes_fts MATCH ?
          ORDER BY bm25(notes_fts, 0.0, 10.0, 5.0, 1.0)
          LIMIT ?`,
       )
-      .all(match, limit) as SearchHit[];
+      .all(match, limit) as { path: string; title: string; snippet: string; valid: number }[];
+    return rows.map((row) => ({
+      path: row.path,
+      title: row.title,
+      snippet: row.snippet,
+      valid: Boolean(row.valid),
+    }));
   }
 
   private async indexablePaths(): Promise<string[]> {
@@ -213,27 +225,43 @@ export class VaultIndex {
       status: null,
       title: null,
       updated: null,
+      valid: 1,
       now,
     };
 
-    // Drop any prior FTS row; it is re-added below only for valid notes.
+    // Drop any prior FTS row; re-added below for every note, valid or not.
     this.db.prepare("DELETE FROM notes_fts WHERE path = ?").run(rel);
 
-    const { data, body } = splitFrontmatter(raw);
+    let parts: { data: Record<string, unknown> | null; body: string };
+    try {
+      parts = splitFrontmatter(raw);
+    } catch {
+      // Malformed frontmatter: still index the raw text so search keeps it, flagged invalid.
+      const title = basename(rel, ".md");
+      this.upsertFile(rel, { ...base, valid: 0, title });
+      this.indexFts(rel, title, "", raw);
+      stats.invalid += 1;
+      return;
+    }
+
+    const { data, body } = parts;
     if (data === null) {
-      this.upsertFile(rel, base);
+      this.upsertFile(rel, base); // no frontmatter: not a note, not searchable
       stats.skipped += 1;
       return;
     }
+
+    const title = firstHeading(body) ?? basename(rel, ".md");
     const parsed = Frontmatter.safeParse(data);
     if (!parsed.success) {
-      this.upsertFile(rel, base);
+      // Invalid frontmatter: index by text and flag invalid so it never vanishes from search.
+      this.upsertFile(rel, { ...base, valid: 0, title });
+      this.indexFts(rel, title, frontmatterText(data), body);
       stats.invalid += 1;
       return;
     }
 
     const fm = parsed.data;
-    const title = firstHeading(body) ?? basename(rel, ".md");
     this.upsertFile(rel, {
       ...base,
       type: fm.type,
@@ -241,20 +269,24 @@ export class VaultIndex {
       title,
       updated: fm.updated ?? null,
     });
+    this.indexFts(rel, title, frontmatterText(fm), body);
+    stats.indexed += 1;
+  }
+
+  private indexFts(path: string, title: string, tags: string, body: string): void {
     this.db
       .prepare("INSERT INTO notes_fts (path, title, tags, body) VALUES (?, ?, ?, ?)")
-      .run(rel, title, frontmatterText(fm), body);
-    stats.indexed += 1;
+      .run(path, title, tags, body);
   }
 
   private upsertFile(path: string, row: FileRow): void {
     this.db
       .prepare(
-        `INSERT INTO files (path, mtime_ms, size, hash, type, status, title, updated, indexed_at)
-         VALUES (@path, @mtime, @size, @hash, @type, @status, @title, @updated, @now)
+        `INSERT INTO files (path, mtime_ms, size, hash, type, status, title, updated, valid, indexed_at)
+         VALUES (@path, @mtime, @size, @hash, @type, @status, @title, @updated, @valid, @now)
          ON CONFLICT(path) DO UPDATE SET
            mtime_ms = @mtime, size = @size, hash = @hash, type = @type,
-           status = @status, title = @title, updated = @updated, indexed_at = @now`,
+           status = @status, title = @title, updated = @updated, valid = @valid, indexed_at = @now`,
       )
       .run({ path, ...row });
   }

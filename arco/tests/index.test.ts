@@ -40,10 +40,20 @@ describe("VaultIndex", () => {
   it("rebuild indexes valid notes and skips READMEs", async () => {
     const { index } = build();
     const stats = await index.rebuild();
-    expect(stats.indexed).toBe(6);
+    expect(stats.indexed).toBe(7); // 6 notes + 1 routine; the plantilla is excluded
     expect(stats.skipped).toBe(5);
     expect(stats.invalid).toBe(0);
     expect(index.search("estructuras").map((h) => h.path)).toContain("perfil/metas.md");
+  });
+
+  it("still indexes an invalid note by its text, marked invalid", async () => {
+    const { index, vaultDir } = build();
+    writeFileSync(join(vaultDir, "perfil", "roto.md"), "---\ntype: inventado\n---\npalabrarota\n");
+    await index.rebuild();
+    const hit = index.search("palabrarota").find((h) => h.path === "perfil/roto.md");
+    expect(hit).toBeDefined(); // it did not vanish from search
+    expect(hit?.valid).toBe(false); // but it is marked invalid
+    expect(index.search("estructuras").find((h) => h.path === "perfil/metas.md")?.valid).toBe(true);
   });
 
   it("indexes frontmatter fields (aliases) so search finds them", async () => {
@@ -60,7 +70,7 @@ describe("VaultIndex", () => {
       note("note", "plantillamarker"),
     );
     const stats = await index.rebuild();
-    expect(stats.indexed).toBe(6);
+    expect(stats.indexed).toBe(7);
     expect(index.search("plantillamarker")).toHaveLength(0);
   });
 

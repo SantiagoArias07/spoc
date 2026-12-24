@@ -140,27 +140,38 @@ function report(checks: Check[]): number {
   return failed ? 1 : 0;
 }
 
-/** Vault-relative paths of notes whose frontmatter is present but invalid. Files without
- * frontmatter (e.g. folder READMEs) and templates are not notes and are skipped. */
-async function invalidFrontmatter(vaultPath: string): Promise<string[]> {
+interface InvalidNote {
+  path: string;
+  detail: string;
+}
+
+/** Notes whose frontmatter is present but invalid, each with the first failing field.
+ * Files without frontmatter (e.g. folder READMEs) and templates are not notes and are skipped. */
+async function invalidFrontmatter(vaultPath: string): Promise<InvalidNote[]> {
   const vault = new Vault({ vaultPath });
-  const invalid: string[] = [];
+  const invalid: InvalidNote[] = [];
   for (const rel of await vault.listMarkdownFiles()) {
     if (!isIndexablePath(rel)) continue;
     try {
       const { data } = splitFrontmatter(await vault.readRaw(rel));
       if (data === null) continue;
-      if (!Frontmatter.safeParse(data).success) invalid.push(rel);
-    } catch {
-      invalid.push(rel);
+      const result = Frontmatter.safeParse(data);
+      if (!result.success) {
+        const issue = result.error.issues[0];
+        const field = issue?.path.join(".") || "(root)";
+        invalid.push({ path: rel, detail: `${field}: ${issue?.message ?? "invalid"}` });
+      }
+    } catch (error) {
+      invalid.push({ path: rel, detail: error instanceof Error ? error.message : "invalid" });
     }
   }
   return invalid;
 }
 
-function formatList(paths: string[]): string {
-  const head = paths.slice(0, 5).join(", ");
-  return paths.length > 5 ? `${head} (+${paths.length - 5} more)` : head;
+function formatList(notes: InvalidNote[]): string {
+  const render = (note: InvalidNote): string => `${note.path} (${note.detail})`;
+  const head = notes.slice(0, 5).map(render).join(", ");
+  return notes.length > 5 ? `${head} (+${notes.length - 5} more)` : head;
 }
 
 /** better-sqlite3 bundles SQLite with FTS5, but fail loud if a custom build dropped it. */

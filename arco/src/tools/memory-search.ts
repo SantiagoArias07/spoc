@@ -15,7 +15,14 @@ export const memorySearch = defineTool(
     output: z.object({
       untrusted: z.literal(true),
       note: z.string(),
-      results: z.array(z.object({ path: z.string(), title: z.string(), snippet: z.string() })),
+      results: z.array(
+        z.object({
+          path: z.string(),
+          title: z.string(),
+          snippet: z.string(),
+          valid: z.boolean(),
+        }),
+      ),
     }),
   },
   async (input, ctx) => ({

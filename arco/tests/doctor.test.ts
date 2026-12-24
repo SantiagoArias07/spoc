@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runDoctor } from "../src/doctor";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -46,5 +46,26 @@ describe("runDoctor", () => {
     });
 
     expect(code).toBe(0);
+  });
+
+  it("names the field that fails validation", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "arco-doctor-"));
+    const vault = join(tmp, "vault");
+    cpSync(fixtureVault, vault, { recursive: true });
+    writeFileSync(join(vault, "perfil", "sinfecha.md"), "---\ntype: note\n---\nsin created\n");
+
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((msg?: unknown) => {
+      logs.push(String(msg));
+    });
+    try {
+      await runDoctor({ ARCO_VAULT_PATH: vault, ARCO_DATA_DIR: join(tmp, "data") });
+    } finally {
+      spy.mockRestore();
+    }
+
+    const frontmatterLine = logs.find((line) => line.includes("frontmatter"));
+    expect(frontmatterLine).toContain("sinfecha.md");
+    expect(frontmatterLine).toMatch(/created/); // the failing field is named
   });
 });
