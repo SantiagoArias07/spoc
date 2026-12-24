@@ -63,6 +63,13 @@ describe("VaultIndex", () => {
     expect(index.search("competencias").map((h) => h.path)).toContain("perfil/habilidades.md");
   });
 
+  it("indexes nested frontmatter (a list of objects) so search finds them", async () => {
+    const { index } = build();
+    await index.rebuild();
+    // "TypeScript" only appears inside skills: [{ name, level, evidence }] in the frontmatter.
+    expect(index.search("TypeScript").map((h) => h.path)).toContain("perfil/habilidades.md");
+  });
+
   it("never indexes templates", async () => {
     const { index, vaultDir } = build();
     mkdirSync(join(vaultDir, "sistema", "plantillas"), { recursive: true });

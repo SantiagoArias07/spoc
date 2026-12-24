@@ -68,15 +68,23 @@ function firstHeading(body: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** All string / string[] frontmatter values joined, so searches hit metadata too (aliases etc.). */
+/** Collect every string anywhere in a value, however deeply nested. */
+function collectStrings(value: unknown, out: string[]): void {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) {
+    for (const item of value) collectStrings(item, out);
+  } else if (value && typeof value === "object") {
+    for (const item of Object.values(value)) collectStrings(item, out);
+  }
+}
+
+/**
+ * All frontmatter text joined so searches hit metadata too — at any depth, so a
+ * `skills: [{ name, level, evidence }]` list is searchable, not just flat strings.
+ */
 function frontmatterText(fm: Record<string, unknown>): string {
   const parts: string[] = [];
-  for (const value of Object.values(fm)) {
-    if (typeof value === "string") parts.push(value);
-    else if (Array.isArray(value)) {
-      for (const item of value) if (typeof item === "string") parts.push(item);
-    }
-  }
+  collectStrings(fm, parts);
   return parts.join(" ");
 }
 
