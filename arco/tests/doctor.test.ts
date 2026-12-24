@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,6 +31,20 @@ describe("runDoctor", () => {
       ARCO_VAULT_PATH: join(tmpdir(), "arco-does-not-exist-xyz"),
       ARCO_DATA_DIR: tmpdir(),
     });
+    expect(code).toBe(0);
+  });
+
+  it("warns (not fails) on a note with invalid frontmatter", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "arco-doctor-"));
+    const vault = join(tmp, "vault");
+    cpSync(fixtureVault, vault, { recursive: true });
+    writeFileSync(join(vault, "perfil", "roto.md"), "---\ntype: not-a-real-type\n---\nbad\n");
+
+    const code = await runDoctor({
+      ARCO_VAULT_PATH: vault,
+      ARCO_DATA_DIR: join(tmp, "data"),
+    });
+
     expect(code).toBe(0);
   });
 });

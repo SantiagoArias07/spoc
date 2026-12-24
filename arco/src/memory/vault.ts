@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { parseNote, serializeNote } from "./frontmatter";
 import { DEFAULT_LAYOUT, type Frontmatter, type Note, type VaultLayout } from "./models";
@@ -66,6 +66,23 @@ export class Vault {
   /** Read and parse a note. Throws if the file is missing or its frontmatter is invalid. */
   async read(relPath: string): Promise<Note> {
     return parseNote(await this.readRaw(relPath), toPosix(relPath));
+  }
+
+  /** All `.md` files in the vault as sorted vault-relative POSIX paths, skipping `.git`. */
+  async listMarkdownFiles(): Promise<string[]> {
+    const found: string[] = [];
+    const walk = async (relDir: string): Promise<void> => {
+      const abs = relDir ? join(this.vaultPath, relDir) : this.vaultPath;
+      const entries = await readdir(abs, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries) {
+        if (entry.name === ".git") continue;
+        const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) await walk(rel);
+        else if (entry.isFile() && entry.name.endsWith(".md")) found.push(rel);
+      }
+    };
+    await walk("");
+    return found.sort();
   }
 
   /** Write raw markdown to a path and commit it. */
