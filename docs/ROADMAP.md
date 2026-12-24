@@ -8,8 +8,8 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 
 ## Fase 0 · Despegue (hoy, sin código)
 - [x] Kit de docs en el repo (primer commit).
-- [ ] Vault privado creado desde `templates/vault/` y clonado en `~/spoc-vault` (ver `docs/VAULT.md`).
-- [ ] Entrevista del vault hecha (prompt V de `docs/PROMPTS.md`).
+- [x] Vault privado creado desde `templates/vault/` y clonado en `~/spoc-vault` (ver `docs/VAULT.md`).
+- [x] Entrevista del vault hecha (prompt V de `docs/PROMPTS.md`).
 - [ ] Claude Duet activo con Gmail y Google Calendar, con su brief matutino. *Rentado: ARCO no rehace esto.*
 - [ ] En Duet, reglas claras: que pregunte antes de enviar, borrar o pagar. Ojo: sus rutinas pueden actuar sin pedir aprobación, así que dale rutinas de lectura y borradores.
 
