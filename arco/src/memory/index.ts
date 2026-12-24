@@ -76,11 +76,11 @@ function frontmatterText(fm: Record<string, unknown>): string {
   return parts.join(" ");
 }
 
-/** Turn a free-text query into a safe FTS5 MATCH expression (quoted tokens, implicit AND). */
-function toMatchQuery(query: string): string | null {
+/** Turn free text into a safe FTS5 MATCH expression (quoted tokens joined by AND or OR). */
+function toMatchQuery(query: string, join: " " | " OR "): string | null {
   const tokens = query.toLowerCase().match(/[\p{L}\p{N}]+/gu);
   if (!tokens || tokens.length === 0) return null;
-  return tokens.map((token) => `"${token}"`).join(" ");
+  return tokens.map((token) => `"${token}"`).join(join);
 }
 
 interface FileRow {
@@ -173,9 +173,16 @@ export class VaultIndex {
     await this.indexPath(relPath, emptyStats());
   }
 
-  /** Full-text search over indexed notes, best matches first. */
+  /**
+   * Full-text search, best matches first. Requires all words (AND); if that finds nothing,
+   * falls back to matching any word (OR) so a natural-language question still returns hits.
+   */
   search(query: string, limit = 10): SearchHit[] {
-    const match = toMatchQuery(query);
+    const all = this.runMatch(toMatchQuery(query, " "), limit);
+    return all.length > 0 ? all : this.runMatch(toMatchQuery(query, " OR "), limit);
+  }
+
+  private runMatch(match: string | null, limit: number): SearchHit[] {
     if (match === null) return [];
     const rows = this.db
       .prepare(

@@ -25,9 +25,12 @@ export const memorySearch = defineTool(
       ),
     }),
   },
-  async (input, ctx) => ({
-    untrusted: true as const,
-    note: UNTRUSTED_PREAMBLE,
-    results: ctx.index.search(input.query, input.limit ?? 10),
-  }),
+  async (input, ctx) => {
+    await ctx.index.syncIncremental(); // keep results fresh even if `arco index` was never run
+    return {
+      untrusted: true as const,
+      note: UNTRUSTED_PREAMBLE,
+      results: ctx.index.search(input.query, input.limit ?? 10),
+    };
+  },
 );

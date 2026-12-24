@@ -93,6 +93,28 @@ describe("tools through the registry", () => {
     expect(output.results.map((r) => r.path)).toContain("perfil/metas.md");
   });
 
+  it("memory_search works without a prior index build (it syncs first)", async () => {
+    const { ctx } = setup(); // note: no rebuild
+    const result = await invoke("memory_search", { query: "metas" }, ctx);
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { results: { path: string }[] };
+    expect(output.results.map((r) => r.path)).toContain("perfil/metas.md");
+  });
+
+  it("memory_search falls back to matching any word for a natural question", async () => {
+    const { ctx } = setup();
+    const result = await invoke(
+      "memory_search",
+      { query: "¿cuáles son mis metas de este semestre?" },
+      ctx,
+    );
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    const output = result.output as { results: { path: string }[] };
+    expect(output.results.map((r) => r.path)).toContain("perfil/metas.md");
+  });
+
   it("memory_read wraps the note body as untrusted", async () => {
     const { ctx } = setup();
     const result = await invoke("memory_read", { path: "perfil/metas.md" }, ctx);
