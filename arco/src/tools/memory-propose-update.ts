@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { unifiedDiff } from "../memory/diff";
 import { parseNote } from "../memory/frontmatter";
 import { contentHash } from "../memory/vault";
 import { defineTool } from "./registry";
@@ -9,20 +10,6 @@ const Action = z.object({
   baseHash: z.string(),
   message: z.string(),
 });
-
-/** A readable, line-level view of what the proposal changes. */
-function summarizeChange(path: string, before: string, after: string): string {
-  const a = before.split("\n");
-  const b = after.split("\n");
-  const inAfter = new Set(b);
-  const inBefore = new Set(a);
-  const removed = a.filter((line) => !inAfter.has(line));
-  const added = b.filter((line) => !inBefore.has(line));
-  const out = [`~ ${path} (${a.length} → ${b.length} lines)`];
-  for (const line of removed.slice(0, 30)) out.push(`- ${line}`);
-  for (const line of added.slice(0, 30)) out.push(`+ ${line}`);
-  return out.join("\n");
-}
 
 export const memoryProposeUpdate = defineTool(
   {
@@ -52,7 +39,8 @@ export const memoryProposeUpdate = defineTool(
         baseHash: contentHash(before),
         message: input.message ?? `update ${input.path}`,
       };
-      return { summary: summarizeChange(input.path, before, input.newContent), action };
+      const summary = `~ ${input.path}\n${unifiedDiff(before, input.newContent)}`;
+      return { summary, action };
     },
     async apply(action, ctx) {
       const change = Action.parse(action);
