@@ -28,15 +28,15 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 **Hecho cuando:** `pnpm arco doctor` pasa contra una copia del vault de fixtures y CI está en verde.
 
 ### M1 · Memoria + MCP local (semana 1)
-- [ ] Lectura y escritura de notas con frontmatter; commits automáticos en el vault.
-- [ ] Esquema zod del frontmatter (`type`, `status`, fechas `created`/`updated` ISO) que `arco doctor` valida en todas las notas del vault.
-- [ ] Índice SQLite FTS5 reconstruible (`arco index --rebuild`).
-- [ ] Registro de eventos.
-- [ ] Motor de políticas (T0 a T3, ⛔, `ARCO_READ_ONLY`) y aprobaciones (`arco approvals ...`).
-- [ ] Registro único de herramientas (`defineTool`) y `arco tools list`.
-- [ ] Herramientas: `memory_search`, `memory_read`, `inbox_capture`, `journal_append`, `memory_propose_update`.
-- [ ] Servidor MCP por stdio (`arco mcp`), `.mcp.json` y guía para Claude Desktop.
-- [ ] Tests de políticas y de inyección.
+- [x] Lectura y escritura de notas con frontmatter; commits automáticos en el vault.
+- [x] Esquema zod del frontmatter (`type`, `status`, fechas `created`/`updated` ISO) que `arco doctor` valida en todas las notas del vault.
+- [x] Índice SQLite FTS5 reconstruible (`arco index --rebuild`).
+- [x] Registro de eventos.
+- [x] Motor de políticas (T0 a T3, ⛔, `ARCO_READ_ONLY`) y aprobaciones (`arco approvals ...`).
+- [x] Registro único de herramientas (`defineTool`) y `arco tools list`.
+- [x] Herramientas: `memory_search`, `memory_read`, `inbox_capture`, `journal_append`, `memory_propose_update`.
+- [x] Servidor MCP por stdio (`arco mcp`), `.mcp.json` y guía para Claude Desktop.
+- [x] Tests de políticas y de inyección.
 
 **Hecho cuando:** en Claude Desktop preguntas por tus metas y responde desde tu vault; "anota: ..." crea una nota con commit; un cambio a `perfil/metas.md` queda pendiente hasta que lo apruebas.
 
