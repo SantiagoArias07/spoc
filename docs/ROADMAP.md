@@ -29,6 +29,7 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 
 ### M1 · Memoria + MCP local (semana 1)
 - [ ] Lectura y escritura de notas con frontmatter; commits automáticos en el vault.
+- [ ] Esquema zod del frontmatter (`type`, `status`, fechas `created`/`updated` ISO) que `arco doctor` valida en todas las notas del vault.
 - [ ] Índice SQLite FTS5 reconstruible (`arco index --rebuild`).
 - [ ] Registro de eventos.
 - [ ] Motor de políticas (T0 a T3, ⛔, `ARCO_READ_ONLY`) y aprobaciones (`arco approvals ...`).
