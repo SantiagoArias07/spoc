@@ -16,11 +16,19 @@ const fail = (message: string): CliOutcome => ({ ok: false, message });
 const done = (message: string): CliOutcome => ({ ok: true, message });
 
 export function renderApproval(approval: Approval): string {
+  // The summary contains proposed (possibly model- or externally-sourced) content, so
+  // box and indent it. That way it cannot forge the header/footer lines of this message
+  // and make Santiago approve something other than what he thinks he is approving.
+  const boxed = approval.summary
+    .split("\n")
+    .map((line) => `  │ ${line}`)
+    .join("\n");
   return [
     `Approval #${approval.id} · ${approval.tool} · ${approval.tier} · ${approval.status}`,
     `requested by ${approval.caller}, expires ${approval.expiresAt}`,
-    "",
-    approval.summary,
+    "  ┌─ proposed change (untrusted content) ─",
+    boxed,
+    "  └─",
   ].join("\n");
 }
 
