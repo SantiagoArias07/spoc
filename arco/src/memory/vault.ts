@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { parseNote, serializeNote } from "./frontmatter";
@@ -39,6 +39,7 @@ export class Vault {
   readonly vaultPath: string;
   readonly layout: VaultLayout;
   private writeChain: Promise<unknown> = Promise.resolve();
+  private gitRootChecked = false;
 
   constructor(options: VaultOptions) {
     this.vaultPath = resolve(options.vaultPath);
@@ -93,6 +94,7 @@ export class Vault {
   /** Write raw markdown to a path and commit it. */
   async writeRaw(relPath: string, content: string, message: string): Promise<CommitResult> {
     return this.enqueue(async () => {
+      await this.ensureGitRoot(); // refuse before writing if the vault isn't its own git root
       const abs = this.resolve(relPath);
       await mkdir(dirname(abs), { recursive: true });
       await writeFile(abs, content, "utf8");
@@ -108,6 +110,22 @@ export class Vault {
     message: string,
   ): Promise<CommitResult> {
     return this.writeRaw(relPath, serializeNote(frontmatter, body), message);
+  }
+
+  /**
+   * Refuse to write unless the vault is the ROOT of its own git repo. Otherwise a vault that
+   * sits inside another repo (e.g. a fixtures folder inside this one) would get its writes
+   * committed into that parent repo. Checked once per instance.
+   */
+  private async ensureGitRoot(): Promise<void> {
+    if (this.gitRootChecked) return;
+    const top = (await this.git(["rev-parse", "--show-toplevel"]).catch(() => "")).trim();
+    const vaultReal = await realpath(this.vaultPath).catch(() => this.vaultPath);
+    const topReal = top ? await realpath(top).catch(() => top) : "";
+    if (topReal !== vaultReal) {
+      throw new Error(`vault is not its own git repository root: ${this.vaultPath}`);
+    }
+    this.gitRootChecked = true;
   }
 
   private async commitPath(relPath: string, message: string): Promise<CommitResult> {

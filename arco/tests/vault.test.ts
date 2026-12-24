@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,6 +70,22 @@ describe("Vault", () => {
     const res = await v.writeRaw("00-inbox/x.md", "same\n", "second");
     expect(res.committed).toBe(false);
     expect(commitCount(vault)).toBe(count);
+  });
+
+  it("refuses to write when the vault is not its own git repo root", async () => {
+    // A vault that is a subdirectory of ANOTHER repo (like a fixtures folder inside this repo).
+    const parent = join(mkdtempSync(join(tmpdir(), "arco-parent-")), "repo");
+    mkdirSync(parent, { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: parent });
+    execFileSync("git", ["commit", "--allow-empty", "-qm", "seed"], { cwd: parent, env: SEED_ENV });
+    const vaultDir = join(parent, "subvault");
+    mkdirSync(vaultDir);
+
+    const v = new Vault({ vaultPath: vaultDir });
+    await expect(v.writeRaw("00-inbox/x.md", "hola\n", "m")).rejects.toThrow(/git repository root/);
+
+    expect(existsSync(join(vaultDir, "00-inbox", "x.md"))).toBe(false); // nothing written
+    expect(commitCount(parent)).toBe(1); // nothing committed into the parent repo
   });
 
   it("refuses to escape the vault", async () => {
