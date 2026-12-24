@@ -1,0 +1,43 @@
+# Conectar ARCO por MCP
+
+ARCO expone sus herramientas como un servidor MCP por **stdio**. Un cliente (Claude Code o Claude Desktop) arranca el proceso y habla con él por la entrada/salida estándar.
+
+Reglas que no se rompen:
+- **Arranca con `node`, no con `pnpm`.** `pnpm` imprime su encabezado (`> spoc@ arco …`) en stdout y eso corrompe el protocolo JSON-RPC. El servidor usa stdout solo para MCP; todo lo demás (incluido `arco: MCP server listening on stdio`) va a stderr.
+- **Solo se exponen las 5 herramientas.** Aprobar y rechazar NO están en MCP: se deciden en tu terminal con `arco approvals approve|reject` (ver `docs/SECURITY.md`).
+- **El `ARCO_VAULT_PATH`/`ARCO_DATA_DIR` explícitos mandan** sobre el `.env` (precedencia de Node), así que el cliente decide a qué vault apunta.
+
+## Claude Code (este repo)
+
+El `.mcp.json` de la raíz ya deja a ARCO listo para Claude Code. Apunta a un **vault de prueba** (`arco/tests/fixtures/vault`, ficticio) y escribe su índice/estado en `.dev/arco` (ignorado por git), para que trabajar en el repo nunca toque tu vault real. No necesitas hacer nada más que `pnpm install`.
+
+Para probar escrituras (T1/T2) necesitas un vault que sea repo git; el de fixtures es de solo lectura. Para eso, mejor usa Claude Desktop apuntando a tu vault real, abajo.
+
+## Claude Desktop (vault real)
+
+Claude Desktop no tiene “directorio del proyecto”, así que **todo va con rutas absolutas**. Edita `claude_desktop_config.json` (Settings → Developer → Edit Config):
+
+```json
+{
+  "mcpServers": {
+    "arco": {
+      "command": "/RUTA/ABSOLUTA/A/node",
+      "args": ["--import", "tsx", "/RUTA/ABSOLUTA/A/spoc-stable/arco/src/cli.ts", "mcp"],
+      "env": {
+        "ARCO_VAULT_PATH": "/Users/tu-usuario/spoc-vault",
+        "ARCO_DATA_DIR": "/Users/tu-usuario/.arco"
+      }
+    }
+  }
+}
+```
+
+- La ruta de `node`: `which node` (o la de tu versión LTS). `tsx` tiene que estar instalado (`pnpm install` en el checkout).
+- **Usa un checkout estable en `main`, no tu repo de trabajo.** Si Claude Desktop apunta a la carpeta donde desarrollas, cuando estés a medias de M2 usará código a medio hacer. Mantén una copia aparte fija en `main` (p. ej. `spoc-stable`, un `git worktree` o un clon) y apunta ahí; actualízala a propósito cuando una versión esté lista.
+- `ARCO_VAULT_PATH` y `ARCO_DATA_DIR` **absolutos** y explícitos: ese es el único lugar donde apunta al vault real.
+
+## Verificar
+
+1. `pnpm arco doctor` (con `ARCO_VAULT_PATH`/`ARCO_DATA_DIR` de ese vault) debe salir OK.
+2. Reinicia Claude Desktop y confirma que aparece el servidor `arco` con sus herramientas.
+3. Pregunta por tus metas: responde desde el vault. Pide “anota: …”: crea una nota en `00-inbox/` con su commit. Propón un cambio a `perfil/metas.md`: queda como aprobación pendiente hasta que la apruebes desde tu terminal.

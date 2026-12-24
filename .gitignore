@@ -24,6 +24,9 @@ out/
 *.sqlite3
 *.db
 
+# Local dev data (índice/estado de ARCO al probar con el .mcp.json del repo)
+/.dev/
+
 # Claude Code (archivos personales)
 .claude/settings.local.json
 CLAUDE.local.md

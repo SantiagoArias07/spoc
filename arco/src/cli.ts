@@ -6,6 +6,7 @@ import { renderApproval, runApprove, runReject, type Tty } from "./approvals-cli
 import { createRuntime } from "./context";
 import { loadConfig } from "./core/config";
 import { runDoctor } from "./doctor";
+import { startStdioServer } from "./gateway/mcpServer";
 import { VaultIndex } from "./memory/index";
 import { Vault } from "./memory/vault";
 // Importing the barrel registers every tool via defineTool.
@@ -63,6 +64,16 @@ program
     } finally {
       index.close();
     }
+  });
+
+program
+  .command("mcp")
+  .description("Run the MCP server over stdio (for Claude Desktop / Claude Code)")
+  .action(() => {
+    const { ctx } = createRuntime("mcp");
+    // stdout is the JSON-RPC channel; diagnostics go to stderr only.
+    process.stderr.write("arco: MCP server listening on stdio\n");
+    startStdioServer(ctx, version);
   });
 
 const tools = program.command("tools").description("List and invoke ARCO tools");
