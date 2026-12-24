@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "arco": {
+      "command": "node",
+      "args": ["--import", "tsx", "arco/src/cli.ts", "mcp"],
+      "env": {
+        "ARCO_VAULT_PATH": "arco/tests/fixtures/vault",
+        "ARCO_DATA_DIR": ".dev/arco",
+        "ARCO_READ_ONLY": "true"
+      }
+    }
+  }
+}

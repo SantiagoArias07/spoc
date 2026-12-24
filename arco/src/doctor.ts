@@ -1,7 +1,12 @@
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { type Config, loadConfig } from "./core/config";
+import { splitFrontmatter } from "./memory/frontmatter";
+import { isIndexablePath } from "./memory/index";
+import { Frontmatter } from "./memory/models";
+import { Vault } from "./memory/vault";
 
 type Status = "ok" | "warn" | "fail";
 
@@ -93,7 +98,20 @@ export async function runDoctor(env: NodeJS.ProcessEnv = process.env): Promise<n
         ? { name: "vault git", status: "ok", detail: "git repository" }
         : { name: "vault git", status: "warn", detail: "not a git repository (run git init)" },
     );
+
+    const invalid = await invalidFrontmatter(config.vaultPath);
+    checks.push(
+      invalid.length === 0
+        ? { name: "frontmatter", status: "ok", detail: "all notes valid" }
+        : { name: "frontmatter", status: "warn", detail: `invalid: ${formatList(invalid)}` },
+    );
   }
+
+  checks.push(
+    fts5Available()
+      ? { name: "fts5", status: "ok", detail: "sqlite has FTS5" }
+      : { name: "fts5", status: "warn", detail: "sqlite built without FTS5" },
+  );
 
   if (await isDirectory(config.dataDir)) {
     checks.push(
@@ -120,4 +138,50 @@ function report(checks: Check[]): number {
   const failed = checks.some((check) => check.status === "fail");
   console.log(failed ? "\ndoctor: FAIL" : "\ndoctor: OK");
   return failed ? 1 : 0;
+}
+
+interface InvalidNote {
+  path: string;
+  detail: string;
+}
+
+/** Notes whose frontmatter is present but invalid, each with the first failing field.
+ * Files without frontmatter (e.g. folder READMEs) and templates are not notes and are skipped. */
+async function invalidFrontmatter(vaultPath: string): Promise<InvalidNote[]> {
+  const vault = new Vault({ vaultPath });
+  const invalid: InvalidNote[] = [];
+  for (const rel of await vault.listMarkdownFiles()) {
+    if (!isIndexablePath(rel)) continue;
+    try {
+      const { data } = splitFrontmatter(await vault.readRaw(rel));
+      if (data === null) continue;
+      const result = Frontmatter.safeParse(data);
+      if (!result.success) {
+        const issue = result.error.issues[0];
+        const field = issue?.path.join(".") || "(root)";
+        invalid.push({ path: rel, detail: `${field}: ${issue?.message ?? "invalid"}` });
+      }
+    } catch (error) {
+      invalid.push({ path: rel, detail: error instanceof Error ? error.message : "invalid" });
+    }
+  }
+  return invalid;
+}
+
+function formatList(notes: InvalidNote[]): string {
+  const render = (note: InvalidNote): string => `${note.path} (${note.detail})`;
+  const head = notes.slice(0, 5).map(render).join(", ");
+  return notes.length > 5 ? `${head} (+${notes.length - 5} more)` : head;
+}
+
+/** better-sqlite3 bundles SQLite with FTS5, but fail loud if a custom build dropped it. */
+function fts5Available(): boolean {
+  try {
+    const db = new Database(":memory:");
+    const options = db.prepare("PRAGMA compile_options").all() as { compile_options: string }[];
+    db.close();
+    return options.some((row) => row.compile_options.includes("ENABLE_FTS5"));
+  } catch {
+    return false;
+  }
 }

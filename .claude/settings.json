@@ -16,6 +16,13 @@
       "Bash(git diff*)",
       "Bash(git log*)"
     ],
-    "deny": ["Read(./.env)", "Read(./**/.env)", "Read(./**/*.pem)", "Read(./**/*.key)"]
+    "deny": [
+      "Read(./.env)",
+      "Read(./**/.env)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Bash(pnpm arco approvals approve*)",
+      "Bash(pnpm arco approvals reject*)"
+    ]
   }
 }
