@@ -36,7 +36,7 @@ describe("createRuntime: vault push", () => {
     expect(pushes).toHaveLength(1);
     expect(pushes[0]).toMatchObject({
       caller: "mcp",
-      tier: "T1",
+      tier: "T3", // it leaves the machine: whoever audits T3 has to find it
       outcome: "ok",
       argsSummary: { remote: "origin", branch: "main" },
     });

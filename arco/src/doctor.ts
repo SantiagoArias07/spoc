@@ -154,10 +154,7 @@ async function checkVaultPush(config: Config): Promise<Check> {
   if (push.kind === "no_remote") {
     return check("warn", "no remote: commits stay on this machine (see docs/VAULT.md)");
   }
-  if (push.kind === "no_upstream") {
-    const fix = `git push -u origin ${push.branch}`;
-    return check("warn", `branch ${push.branch} has no upstream (run ${fix})`);
-  }
+  if (push.kind === "blocked") return check("warn", push.problem);
   const destination = `${push.urls.join(", ")} (${push.branch})`;
   if (push.ahead === 0) return check("ok", `${destination}, up to date`);
   const pending = `${push.ahead} commit${push.ahead === 1 ? "" : "s"} not pushed to ${destination}`;

@@ -24,7 +24,7 @@ export function createRuntime(caller: Caller, config: Config = loadConfig()): Ru
       events.record({
         caller,
         tool: PUSH_EVENT,
-        tier: "T1",
+        tier: "T3", // it leaves the machine; docs/adr/0009 is why it needs no approval
         argsSummary: { remote, branch, commit },
         outcome: ok ? "ok" : "error",
         resultSummary: error === undefined ? undefined : { error },
