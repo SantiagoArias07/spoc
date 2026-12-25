@@ -41,7 +41,7 @@ Claude Desktop no tiene “directorio del proyecto”, así que **todo va con ru
 - **El loader de `tsx` va con ruta absoluta** (`…/node_modules/tsx/dist/loader.mjs`), no `--import tsx`: Claude Desktop arranca el proceso desde `/`, y `--import tsx` busca el paquete desde ahí y falla con `Cannot find package 'tsx' imported from /`. La ruta absoluta lo resuelve estés donde estés. (`pnpm install` en el checkout deja ese archivo.)
 - **Usa un checkout estable en `main`, no tu repo de trabajo.** Si Claude Desktop apunta a la carpeta donde desarrollas, cuando estés a medias de un milestone usará código a medio hacer. Mantén una copia aparte fija en `main` (p. ej. `spoc-stable`, un `git worktree` o un clon) y apunta ahí; actualízala a propósito cuando una versión esté lista.
 - `ARCO_VAULT_PATH` y `ARCO_DATA_DIR` **absolutos** y explícitos: ese es el único lugar donde apunta al vault real.
-- **El push del vault usa las credenciales de git de tu Mac**, y ARCO nunca pide contraseñas. Si `git push` funciona en tu terminal sin preguntar nada, debe funcionar aquí. Para apagarlo, agrega `"ARCO_VAULT_PUSH": "false"` en `env`.
+- **El push del vault usa las credenciales de git de tu Mac**, y ARCO nunca pide contraseñas. Con un remoto HTTPS bastan las de `gh` o el llavero. Con SSH, un servidor MCP no recibe tu agente de llaves: si tu llave tiene contraseña, agrega `UseKeychain yes` en `~/.ssh/config`. Para apagar el push, agrega `"ARCO_VAULT_PUSH": "false"` en `env`.
 
 ## Verificar
 
