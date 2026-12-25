@@ -59,7 +59,8 @@ Cómo leerlo:
 | `core/config` | Configuración desde `.env` (zod + `process.env`) | M0 |
 | `core/events` | Registro de eventos append-only (SQLite) | M1 |
 | `core/policy` + `approvals` | Tiers, decisiones, aprobaciones pendientes y su expiración | M1 |
-| `memory/` | Leer y escribir notas, commits al vault, índice FTS5 | M1 |
+| `memory/` | Leer y escribir notas, commits al vault, índice FTS5, push del vault | M1 (push: M2) |
+| `jobs/` | Radar de empleo: vacantes, score y resumen | M2 |
 | `tools/` | Registro único de herramientas y herramientas propias | M1 a M2 |
 | `brain/` | Interfaz de modelos, adaptadores, router, loop de herramientas, costos | M3 |
 | `routines/` | Rutinas definidas en el vault, runner y scheduler | M3 a M5 |
@@ -74,8 +75,9 @@ arco/
   src/
     cli.ts
     core/       config.ts, events.ts, policy.ts, approvals.ts, scheduler.ts
-    memory/     vault.ts, index.ts, models.ts
-    tools/      registry.ts, memory.ts, canvas.ts, jobs.ts, ...
+    memory/     vault.ts, index.ts, models.ts, push.ts
+    jobs/       models.ts, store.ts, profile.ts, score.ts, summary.ts, source.ts
+    tools/      registry.ts y un archivo por herramienta (memory-search.ts, job-add.ts, ...)
     brain/      base.ts, router.ts, loop.ts, costs.ts, providers/
     routines/   loader.ts, runner.ts
     gateway/    mcpServer.ts, api.ts
@@ -89,7 +91,7 @@ packages/
 Cada capacidad de ARCO es una función registrada una sola vez:
 
 ```ts
-// arco/src/tools/memory.ts
+// arco/src/tools/inbox-capture.ts
 export const inboxCapture = defineTool(
   { name: "inbox_capture", tier: Tier.T1, input: CaptureIn, output: CaptureOut },
   async (inp) => {
@@ -112,7 +114,7 @@ Herramientas planeadas:
 | `memory_search`, `memory_read` | T0 | M1 |
 | `inbox_capture`, `journal_append` | T1 | M1 |
 | `memory_propose_update` | T2 | M1 |
-| `canvas_upcoming` | T0 | M2 |
+| `canvas_upcoming` | T0 | M2 (febrero de 2027) |
 | `job_add`, `job_update_status` | T1 | M2 |
 | `job_score`, `job_pipeline` | T0 | M2 |
 | `calendar_today` | T0 | M3 |
@@ -126,7 +128,9 @@ Herramientas planeadas:
 Resumen (el detalle está en `docs/VAULT.md`):
 - **Vault:** Markdown con frontmatter en un repo git privado (`spoc-vault`), compatible con Obsidian. Es la fuente de verdad.
 - **Índice:** SQLite FTS5 (`better-sqlite3`) en `ARCO_DATA_DIR`. Se reconstruye cuando quieras. Embeddings locales en Fase 3 (búsqueda híbrida).
-- **Escritura:** ARCO escribe libre solo en `00-inbox/` y `diario/` (T1). Los cambios a notas curadas son propuestas T2. Cada escritura es un commit con autor ARCO, así que todo se puede revertir.
+- **Escritura:** ARCO escribe libre solo en `00-inbox/` y `diario/` (T1), y regenera sus propios resúmenes. Los cambios a notas curadas son propuestas T2. Cada escritura es un commit con autor ARCO, así que todo se puede revertir.
+- **Respaldo:** después de cada commit, ARCO sube el vault a su remoto en segundo plano. Si falla, solo lo registra (ADR 0009).
+- **Estado operativo:** los eventos, las aprobaciones y las vacantes viven en `arco.db`. No son memoria y no se reconstruyen desde el vault (ADR 0008).
 - **Rutinas y reglas de ARCO** también viven en el vault (`sistema/`), porque son parte de ti y no del código.
 
 ## 6. Motor de políticas
@@ -203,7 +207,7 @@ Regla: si mañana sale otro asistente o aparato, se conecta a ARCO por MCP o HTT
 - **M0 a M4:** local en la Mac (`pnpm ...`). El bot de Telegram funciona sin URL pública.
 - **M5:** servidor pequeño siempre encendido con Docker Compose (imágenes basadas en Node). Tailscale une Mac, iPhone y servidor en una red privada. El único endpoint público es el MCP remoto (Claude se conecta desde la nube de Anthropic, no desde tu teléfono), siempre con OAuth y HTTPS.
 - **Futuro:** servidor en casa (mini PC) con Home Assistant y ARCO.
-- **Datos:** `ARCO_DATA_DIR` (SQLite con eventos, aprobaciones, índice y caches) vive fuera del repo y tiene backup diario. El vault hace push a su repo privado.
+- **Datos:** `ARCO_DATA_DIR` (SQLite con eventos, aprobaciones, vacantes, índice y caches) vive fuera del repo; desde M5 tiene backup diario. El vault hace push a su repo privado después de cada commit (desde M2).
 
 ## 11. Cómo integrar tecnología nueva sin romper nada
 1. **¿Modelo nuevo?** Entrada en `config/models.yaml`, `arco eval` contra el actual y, si gana, ADR y cambio de default.
