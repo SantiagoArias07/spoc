@@ -70,7 +70,9 @@ program
   .command("mcp")
   .description("Run the MCP server over stdio (for Claude Desktop / Claude Code)")
   .action(() => {
-    const { ctx } = createRuntime("mcp");
+    const { ctx, close } = createRuntime("mcp");
+    // Clients stop the server with SIGTERM. Let a push in progress end and be logged first.
+    process.once("SIGTERM", () => void close().finally(() => process.exit()));
     // stdout is the JSON-RPC channel; diagnostics go to stderr only.
     process.stderr.write("arco: MCP server listening on stdio\n");
     startStdioServer(ctx, version);

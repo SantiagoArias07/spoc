@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,8 @@ import { StdioClientTransport as StdioV2 } from "@modelcontextprotocol/client/st
 import { Client as ClientV1 } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport as StdioV1 } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { describe, expect, it, vi } from "vitest";
+import { openOperationalDb } from "../src/core/db";
+import { EventLog } from "../src/core/events";
 import { git, tempVaultWithRemote } from "./helpers";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -90,6 +92,32 @@ describe("MCP stdio server", () => {
       );
     } finally {
       await client.close();
+    }
+  }, 30000);
+
+  it("finishes and logs a push in progress when the client quits", async () => {
+    const temp = tempVaultWithRemote();
+    const slowHook = join(temp.remote, "hooks", "pre-receive");
+    writeFileSync(slowHook, "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
+    const params = serverParams();
+    const env = { ...params.env, ARCO_VAULT_PATH: temp.vault, ARCO_DATA_DIR: temp.data };
+    const transport = new StdioV2({ ...params, env });
+    const client = new ClientV2({ name: "quits", version: "0.0.0" });
+    await client.connect(transport);
+    await client.callTool({ name: "inbox_capture", arguments: { text: "antes de cerrar" } });
+
+    const exited = new Promise<void>((resolve) => {
+      transport.onclose = resolve;
+    });
+    process.kill(transport.pid as number, "SIGTERM"); // how clients stop a server
+    await exited;
+
+    const db = openOperationalDb({ dataDir: temp.data });
+    try {
+      const [push] = new EventLog(db).list({ tool: "vault_push" });
+      expect(push?.outcome).toBe("ok");
+    } finally {
+      db.close();
     }
   }, 30000);
 
