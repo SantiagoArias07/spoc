@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Vault } from "../src/memory/vault";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,7 +31,21 @@ const git = (vault: string, args: string[]): string =>
   execFileSync("git", args, { cwd: vault, encoding: "utf8" }).trim();
 const commitCount = (vault: string): number => Number(git(vault, ["rev-list", "--count", "HEAD"]));
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("Vault", () => {
+  it("commits to the vault even when git variables point to another repo", async () => {
+    const vault = setupVault();
+    const other = setupVault();
+    vi.stubEnv("GIT_DIR", join(other, ".git")); // git sets it for hooks and aliases
+    await new Vault({ vaultPath: vault }).writeRaw("00-inbox/a.md", "a\n", "write a");
+    vi.unstubAllEnvs();
+    expect(git(vault, ["log", "-1", "--format=%s"])).toBe("write a");
+    expect(git(other, ["log", "-1", "--format=%s"])).toBe("seed");
+  });
+
   it("reads and parses a note", async () => {
     const v = new Vault({ vaultPath: setupVault() });
     const note = await v.read("perfil/metas.md");

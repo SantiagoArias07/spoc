@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/pro
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { parseNote, serializeNote } from "./frontmatter";
+import { gitEnv } from "./git-env";
 import { DEFAULT_LAYOUT, type Frontmatter, type Note, type VaultLayout } from "./models";
 
 const exec = promisify(execFile);
@@ -176,13 +177,12 @@ export class Vault {
       encoding: "utf8",
       maxBuffer: 16 * 1024 * 1024,
       // Author and committer, so commits work even without a global git identity.
-      env: {
-        ...process.env,
+      env: gitEnv({
         GIT_AUTHOR_NAME: ARCO_AUTHOR.name,
         GIT_AUTHOR_EMAIL: ARCO_AUTHOR.email,
         GIT_COMMITTER_NAME: ARCO_AUTHOR.name,
         GIT_COMMITTER_EMAIL: ARCO_AUTHOR.email,
-      },
+      }),
     });
     return stdout;
   }
