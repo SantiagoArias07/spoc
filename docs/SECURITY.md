@@ -32,10 +32,11 @@ Reglas del motor:
 
 ### Lo único que sale sin aprobación: el push del vault
 Después de cada commit, ARCO sube el vault a su propio remoto (ADR 0009). Es la única excepción a la regla de T3, y va acotada:
-- Solo la rama actual, a su upstream, que configuraste tú. Nunca `--force`, `pull` ni `merge`.
+- Solo la rama actual, a su upstream, que configuraste tú. Nunca sube etiquetas ni otras ramas, y nunca hace `--force`, borrados, `pull` ni `merge`.
 - No es una herramienta: ningún cliente ni texto puede pedirlo o cambiar el destino. Las herramientas de ARCO rechazan cualquier ruta dentro de `.git/`, donde están el remoto y los hooks.
+- El entorno tampoco cambia el destino: ARCO solo lee el `.env` de la raíz de su checkout, no el de la carpeta donde arranca, y le quita a git las variables `GIT_*` heredadas, que podrían apuntarlo a otro repo.
 - ARCO no puede saber si ese repo es privado. Confírmalo tú: `arco doctor` muestra a dónde sube.
-- Cada intento queda como evento `vault_push`, con el error si falló y sin credenciales.
+- Cada intento queda como evento `vault_push` (T3), con el error si falló y sin credenciales. La excepción: si ARCO muere a medio push, git termina solo y ese intento no se registra. `arco doctor` dice si algo quedó sin subir.
 - `ARCO_VAULT_PUSH=false` lo apaga.
 
 ### Aprobar en M1: el candado de terminal y su límite
@@ -45,7 +46,7 @@ Mientras SPOC no tenga su interfaz autenticada, las aprobaciones se deciden con 
 Todo lo que viene de afuera (correos, páginas, documentos, vacantes, descripciones de Canvas) regresa envuelto y etiquetado como no confiable. Los prompts de ARCO dicen explícitamente que ese contenido son datos, no órdenes.
 
 - La etiqueta lleva un nombre al azar en cada llamada (`<untrusted-content-…>`), así que quien escribió el texto no puede cerrarla antes de tiempo.
-- **Vacantes:** la descripción se queda en SQLite y solo sale envuelta, en `job_score`. Puesto, empresa y ubicación se limpian a una sola línea al guardarlos y se escapan al pasar al resumen del vault. Ninguna herramienta de empleo se postula ni le escribe a nadie.
+- **Vacantes:** la descripción se queda en SQLite y solo sale envuelta, en `job_score`. Puesto, empresa y ubicación se limpian a una sola línea al guardarlos y se escapan al pasar al resumen del vault, y las razones del score nunca los citan. Ninguna herramienta de empleo se postula ni le escribe a nadie.
 
 ## Secretos
 - Solo en `.env` (local e ignorado por git) o en el gestor de secretos del servidor. Nunca en el vault ni en el repo.

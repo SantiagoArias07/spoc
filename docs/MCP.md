@@ -5,7 +5,7 @@ ARCO expone sus herramientas como un servidor MCP por **stdio**. Un cliente (Cla
 Reglas que no se rompen:
 - **Arranca con `node`, no con `pnpm`.** `pnpm` imprime su encabezado (`> spoc@ arco …`) en stdout y eso corrompe el protocolo JSON-RPC. El servidor usa stdout solo para MCP; todo lo demás (incluido `arco: MCP server listening on stdio`) va a stderr.
 - **Solo se exponen las herramientas del registro** (`pnpm arco tools list`; hoy son 9). Aprobar y rechazar NO están en MCP: se deciden en tu terminal con `arco approvals approve|reject` (ver `docs/SECURITY.md`). El push del vault tampoco: es automático.
-- **El `ARCO_VAULT_PATH`/`ARCO_DATA_DIR` explícitos mandan** sobre el `.env` (precedencia de Node), así que el cliente decide a qué vault apunta.
+- **El `ARCO_VAULT_PATH`/`ARCO_DATA_DIR` explícitos mandan** sobre el `.env` (precedencia de Node), así que el cliente decide a qué vault apunta. El `.env` que cuenta es el de la raíz del checkout de ARCO, nunca el de la carpeta donde arranca.
 
 ## Claude Code (este repo)
 

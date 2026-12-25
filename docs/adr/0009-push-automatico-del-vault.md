@@ -10,7 +10,8 @@ Cada escritura de ARCO es un commit, pero se quedaba en la Mac: perderla era per
 - Después de cada commit, ARCO hace `git push` del vault en segundo plano. La captura no espera a GitHub.
 - **Un solo destino:** la rama actual, a su upstream, que configuraste tú con `git push -u`. Las herramientas de ARCO no pueden tocar `.git/`, así que no pueden cambiarlo.
 - **No es una herramienta:** ningún cliente ni texto puede pedir un push o elegir a dónde va.
-- **Nunca** `--force`, `pull` ni `merge`. Si GitHub tiene commits que la Mac no, el push se rechaza y lo resuelves tú con `git pull --no-rebase`.
+- **Ni el entorno lo cambia:** ARCO lee solo el `.env` de su propio checkout y corre git sin las variables `GIT_*` heredadas. Un proyecto ajeno con su `.env`, o un hook con `GIT_DIR`, podrían mandar el vault a otro repo.
+- **Nunca** `--force`, borrados, etiquetas, `pull` ni `merge`. Si GitHub tiene commits que la Mac no, el push se rechaza y lo resuelves tú con `git pull --no-rebase`.
 - Uno a la vez, con límite de 30 segundos y sin pedir contraseñas. Los commits que llegan mientras tanto se suben juntos en el siguiente.
 - **Si falla, solo se registra:** la nota y el commit quedan intactos, el evento `vault_push` guarda el error (sin credenciales) y el siguiente push sube todo lo pendiente. `arco doctor` dice a dónde sube, cuántos commits faltan y cuál fue el último error.
 - `ARCO_VAULT_PUSH=false` lo apaga. Con `ARCO_READ_ONLY=true` no hay commits, así que tampoco hay push.
@@ -21,6 +22,8 @@ Cada escritura de ARCO es un commit, pero se quedaba en la Mac: perderla era per
 - Lo que ARCO escribe llega a GitHub enseguida, y borrarlo de ahí exigiría reescribir el historial, que está prohibido. Razón de más para no guardar secretos en el vault.
 - ARCO no puede saber si el remoto es privado. Si fuera público, publicaría tu memoria: confirma el destino en `arco doctor`.
 - Los comandos de terminal que escriben esperan a que termine el push antes de cerrar.
+- Si ARCO muere a medio push, ese intento no se registra. No se pierde nada: git termina solo o el siguiente push sube lo pendiente.
+- Lo que hoy configures con variables como `GIT_SSH_COMMAND` va en `git config` (`core.sshCommand`).
 
 ## Alternativas consideradas
 - Esperar a M5: semanas con la única copia en la Mac.
