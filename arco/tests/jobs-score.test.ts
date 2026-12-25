@@ -31,7 +31,7 @@ const profile = (fields: Partial<Profile> = {}): Profile => ({
 
 const PREFERENCES = {
   roles: ["frontend", "full stack"],
-  modalities: ["remoto" as const, "hibrido" as const],
+  modalities: ["remoto" as const, "híbrido" as const],
   locations: ["Mérida"],
   seniority: ["practicante" as const, "junior" as const],
 };
@@ -220,7 +220,7 @@ describe("profile parsing", () => {
     });
     expect(parsed.preferences).toEqual({
       roles: ["frontend"],
-      modalities: ["remoto", "hibrido"],
+      modalities: ["remoto", "híbrido"],
       locations: ["Mérida"],
       seniority: ["practicante", "junior"],
     });

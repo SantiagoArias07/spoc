@@ -3,6 +3,7 @@ import type { Applier, Approvals } from "../core/approvals";
 import type { Config } from "../core/config";
 import type { EventLog, Outcome } from "../core/events";
 import { decide, type Tier } from "../core/policy";
+import type { JobStore } from "../jobs/store";
 import type { VaultIndex } from "../memory/index";
 import type { Vault } from "../memory/vault";
 
@@ -16,6 +17,7 @@ export interface ToolContext {
   index: VaultIndex;
   events: EventLog;
   approvals: Approvals;
+  jobs: JobStore;
 }
 
 export type ToolResult =

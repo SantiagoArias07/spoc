@@ -2,6 +2,7 @@ import { Approvals } from "./core/approvals";
 import { type Config, loadConfig } from "./core/config";
 import { openOperationalDb } from "./core/db";
 import { EventLog } from "./core/events";
+import { JobStore } from "./jobs/store";
 import { VaultIndex } from "./memory/index";
 import { PUSH_EVENT, VaultPusher } from "./memory/push";
 import { Vault } from "./memory/vault";
@@ -43,6 +44,7 @@ export function createRuntime(caller: Caller, config: Config = loadConfig()): Ru
     index,
     events,
     approvals: new Approvals(db, { events }),
+    jobs: new JobStore(db),
   };
   return {
     ctx,

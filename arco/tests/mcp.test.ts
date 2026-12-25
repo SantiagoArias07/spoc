@@ -7,7 +7,8 @@ import { StdioClientTransport as StdioV2 } from "@modelcontextprotocol/client/st
 // v1 client, only to prove the v2 server still answers an older client (contract test).
 import { Client as ClientV1 } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport as StdioV1 } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { git, tempVaultWithRemote } from "./helpers";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureVault = join(here, "fixtures", "vault");
@@ -28,7 +29,8 @@ function serverParams() {
   return { command: process.execPath, args: ["--import", "tsx", cliPath, "mcp"], env };
 }
 
-const textOf = (result: { content: Array<{ type: string; text?: string }> }): string =>
+type TextResult = { content: Array<{ type: string; text?: string }> };
+const textOf = (result: TextResult): string =>
   result.content.map((block) => block.text ?? "").join("");
 
 describe("MCP stdio server", () => {
@@ -37,18 +39,54 @@ describe("MCP stdio server", () => {
     await client.connect(new StdioV2(serverParams()));
     try {
       const { tools } = await client.listTools();
-      const names = tools.map((tool) => tool.name);
-      expect(names).toContain("memory_search");
-      expect(names).toContain("memory_propose_update");
-      // approvals are decided at the CLI, never over MCP
-      expect(names.some((name) => /approv|reject/i.test(name))).toBe(false);
+      // The whole surface, on purpose: a new tool must be added here deliberately. Approvals
+      // are decided at the CLI and the vault push is automatic; neither is ever exposed.
+      expect(tools.map((tool) => tool.name).sort()).toEqual([
+        "inbox_capture",
+        "job_add",
+        "job_pipeline",
+        "job_score",
+        "job_update_status",
+        "journal_append",
+        "memory_propose_update",
+        "memory_read",
+        "memory_search",
+      ]);
 
       const result = await client.callTool({
         name: "memory_search",
         arguments: { query: "metas" },
       });
-      expect(textOf(result as { content: Array<{ type: string; text?: string }> })).toContain(
-        "perfil/metas.md",
+      expect(textOf(result as TextResult)).toContain("perfil/metas.md");
+    } finally {
+      await client.close();
+    }
+  }, 30000);
+
+  it("saves and scores a job over MCP, and its commit reaches the vault's remote", async () => {
+    const temp = tempVaultWithRemote();
+    const params = serverParams();
+    const env = { ...params.env, ARCO_VAULT_PATH: temp.vault, ARCO_DATA_DIR: temp.data };
+    const client = new ClientV2({ name: "jobs-e2e", version: "0.0.0" });
+    await client.connect(new StdioV2({ ...params, env }));
+    const call = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse(textOf((await client.callTool({ name, arguments: args })) as TextResult));
+    try {
+      const { id } = await call("job_add", {
+        title: "Practicante Frontend",
+        company: "Empresa Ficticia",
+        stack: ["TypeScript"],
+        url: "https://empleos.example.com/1",
+      });
+      expect(await call("job_score", { id })).toMatchObject({ id, score: 100 });
+
+      // The push runs in the background, so the remote catches up a moment later.
+      await vi.waitFor(
+        () => {
+          const pushed = git(temp.remote, "show", "main:areas/carrera/pipeline.md");
+          expect(pushed).toContain("Practicante Frontend");
+        },
+        { timeout: 10_000, interval: 100 },
       );
     } finally {
       await client.close();
@@ -95,9 +133,7 @@ describe("MCP stdio server", () => {
         name: "memory_read",
         arguments: { path: "perfil/metas.md" },
       });
-      expect(textOf(result as { content: Array<{ type: string; text?: string }> })).toContain(
-        "untrusted-content",
-      );
+      expect(textOf(result as TextResult)).toContain("untrusted-content");
     } finally {
       await client.close();
     }

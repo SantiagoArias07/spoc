@@ -39,8 +39,8 @@ const LEVEL_WORDS = new Map([
 const MODALITY_WORDS = new Map<string, Modality>([
   ["remoto", "remoto"],
   ["remote", "remoto"],
-  ["hibrido", "hibrido"],
-  ["hybrid", "hibrido"],
+  ["hibrido", "híbrido"],
+  ["hybrid", "híbrido"],
   ["presencial", "presencial"],
   ["onsite", "presencial"],
 ]);

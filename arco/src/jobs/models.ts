@@ -11,7 +11,7 @@ export const JobStatus = z.enum([
 ]);
 export type JobStatus = z.infer<typeof JobStatus>;
 
-export const Modality = z.enum(["remoto", "hibrido", "presencial"]);
+export const Modality = z.enum(["remoto", "híbrido", "presencial"]);
 export type Modality = z.infer<typeof Modality>;
 
 export const Seniority = z.enum(["practicante", "junior", "semi-senior", "senior"]);

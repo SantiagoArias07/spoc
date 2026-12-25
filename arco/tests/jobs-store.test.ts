@@ -22,7 +22,7 @@ function open(dataDir = newDir(), now?: () => Date): JobStore {
 const FULL = JobInput.parse({
   title: "Practicante Frontend",
   company: "Empresa Ficticia",
-  modality: "hibrido",
+  modality: "híbrido",
   location: "Mérida, Yuc.",
   seniority: "practicante",
   stack: ["TypeScript", "React"],
