@@ -72,6 +72,7 @@ Estructura objetivo (monorepo con `pnpm` workspaces):
 arco/
   package.json          # @spoc/arco, bin: arco
   tsconfig.json
+  bin/arco.mjs          # arranca ARCO desde cualquier carpeta (clientes MCP)
   src/
     cli.ts
     core/       config.ts, events.ts, policy.ts, approvals.ts, scheduler.ts

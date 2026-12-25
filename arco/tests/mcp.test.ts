@@ -121,34 +121,40 @@ describe("MCP stdio server", () => {
     }
   }, 30000);
 
-  it("starts from outside the repo (cwd '/') via the absolute tsx loader", async () => {
-    // Replicates Claude Desktop: launched from "/" with a minimal PATH, so `--import tsx`
-    // (resolved from cwd) would fail. The absolute loader path must work regardless of cwd.
-    const root = mkdtempSync(join(tmpdir(), "arco-mcp-"));
-    const vaultDir = join(root, "vault");
-    cpSync(fixtureVault, vaultDir, { recursive: true });
-    const loader = resolve(here, "..", "..", "node_modules", "tsx", "dist", "loader.mjs");
+  const loader = resolve(here, "..", "..", "node_modules", "tsx", "dist", "loader.mjs");
+  it.each([
+    ["the launcher", [resolve(here, "..", "bin", "arco.mjs"), "mcp"]],
+    ["the command documented in M1", ["--import", loader, cliPath, "mcp"]],
+  ])(
+    "starts from outside the repo (cwd '/') with %s",
+    async (_name, args) => {
+      // Replicates Claude Desktop: launched from "/" with a minimal PATH and absolute paths.
+      const root = mkdtempSync(join(tmpdir(), "arco-mcp-"));
+      const vaultDir = join(root, "vault");
+      cpSync(fixtureVault, vaultDir, { recursive: true });
 
-    const client = new ClientV2({ name: "contract-cwd-root", version: "0.0.0" });
-    await client.connect(
-      new StdioV2({
-        command: process.execPath,
-        args: ["--import", loader, cliPath, "mcp"],
-        cwd: "/",
-        env: {
-          PATH: "/usr/bin:/bin",
-          ARCO_VAULT_PATH: vaultDir,
-          ARCO_DATA_DIR: join(root, "data"),
-        },
-      }),
-    );
-    try {
-      const { tools } = await client.listTools();
-      expect(tools.map((tool) => tool.name)).toContain("memory_search");
-    } finally {
-      await client.close();
-    }
-  }, 30000);
+      const client = new ClientV2({ name: "contract-cwd-root", version: "0.0.0" });
+      await client.connect(
+        new StdioV2({
+          command: process.execPath,
+          args,
+          cwd: "/",
+          env: {
+            PATH: "/usr/bin:/bin",
+            ARCO_VAULT_PATH: vaultDir,
+            ARCO_DATA_DIR: join(root, "data"),
+          },
+        }),
+      );
+      try {
+        const { tools } = await client.listTools();
+        expect(tools.map((tool) => tool.name)).toContain("memory_search");
+      } finally {
+        await client.close();
+      }
+    },
+    30000,
+  );
 
   it("still answers an older v1 client (dual-era contract)", async () => {
     const client = new ClientV1({ name: "contract-v1", version: "0.0.0" });

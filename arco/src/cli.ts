@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { renderApproval, runApprove, runReject, type Tty } from "./approvals-cli";
 import { createRuntime } from "./context";
-import { loadConfig } from "./core/config";
+import { ENV_FILE, loadConfig } from "./core/config";
 import { runDoctor } from "./doctor";
 import { startStdioServer } from "./gateway/mcpServer";
 import { VaultIndex } from "./memory/index";
@@ -17,9 +16,8 @@ import { version } from "./version";
 // Load this checkout's .env if present; loadConfig still reads process.env. Never the one in the
 // current directory: an MCP client may start ARCO inside somebody else's project.
 // Explicit env vars win over .env (Node precedence), which is what keeps the real vault safe.
-const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
-if (existsSync(envFile)) {
-  process.loadEnvFile(envFile);
+if (existsSync(ENV_FILE)) {
+  process.loadEnvFile(ENV_FILE);
 }
 
 /** A real terminal prompt for approvals; isTty is false under a non-interactive shell. */

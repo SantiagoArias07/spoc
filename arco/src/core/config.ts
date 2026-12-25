@@ -1,11 +1,18 @@
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-/** Expand a leading `~` to the home directory and return an absolute path. */
+/** This checkout. ARCO can start in any folder, so nothing is looked up from the current one. */
+const CHECKOUT = fileURLToPath(new URL("../../../", import.meta.url));
+
+/** The only `.env` ARCO reads. */
+export const ENV_FILE = resolve(CHECKOUT, ".env");
+
+/** Expand a leading `~` and return an absolute path; relative ones count from the checkout. */
 export function expandPath(input: string): string {
   const expanded = input.startsWith("~") ? input.replace(/^~/, homedir()) : input;
-  return resolve(expanded);
+  return resolve(CHECKOUT, expanded);
 }
 
 /** Parse a boolean from an env string ("1", "true", "yes" → true). */

@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { expandPath, loadConfig } from "../src/core/config";
 
 describe("loadConfig", () => {
@@ -32,7 +33,17 @@ describe("loadConfig", () => {
   });
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("expandPath", () => {
+  it("counts relative paths from the checkout, wherever ARCO starts", () => {
+    vi.spyOn(process, "cwd").mockReturnValue("/some/other/project");
+    const checkout = fileURLToPath(new URL("../../", import.meta.url));
+    expect(expandPath("my-vault")).toBe(`${checkout}my-vault`);
+  });
+
   it("expands a leading ~ to the home directory", () => {
     expect(expandPath("~/spoc-vault")).toBe(`${homedir()}/spoc-vault`);
   });

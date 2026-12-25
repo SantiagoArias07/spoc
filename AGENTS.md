@@ -47,7 +47,7 @@ docs/              visión, arquitectura, roadmap, seguridad, vault, prompts y A
 - `pnpm arco index [--rebuild]`: reconstruye o sincroniza el índice del vault (M1)
 - `pnpm arco tools list|call`: lista las herramientas o invoca una (pasa por el motor de políticas) (M1)
 - `pnpm arco approvals list|approve|reject`: revisa y decide aprobaciones T2/T3; approve/reject exigen terminal interactiva (M1)
-- `pnpm arco mcp`: servidor MCP por stdio para pruebas manuales (M1). Los clientes (Claude Desktop, `.mcp.json`) lo arrancan con `node --import tsx …/cli.ts mcp`, nunca con `pnpm` (imprime en stdout y rompe el protocolo). Ver `docs/MCP.md`.
+- `pnpm arco mcp`: servidor MCP por stdio para pruebas manuales (M1). Los clientes de fuera del repo (Claude Desktop) lo arrancan con `node …/arco/bin/arco.mjs mcp`, y `.mcp.json` con `node --import tsx arco/src/cli.ts mcp`; nunca con `pnpm` (imprime en stdout y rompe el protocolo). Ver `docs/MCP.md`.
 
 ## Cómo trabajamos
 - **Un milestone a la vez**, en el orden de `docs/ROADMAP.md`. Para cualquier cambio de más de un archivo: plan corto primero y espera aprobación.

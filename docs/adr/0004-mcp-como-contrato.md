@@ -24,7 +24,7 @@ Queremos que cualquier asistente (Claude, Duet, Meta AI, lo que salga) use la me
 - **SDK:** línea v2, `@modelcontextprotocol/server` y `@modelcontextprotocol/client` fijados en `2.6.0` (sin caret). `@modelcontextprotocol/sdk` (v1) queda como *devDependency* solo para el test de contrato.
 - **Transporte:** stdio con `serveStdio(() => buildServer(ctx))`. `serveStdio` negocia la era por conexión, así que un solo servidor atiende a clientes v1 y v2.
 - **Contrato:** `arco/tests/mcp.test.ts` arranca el servidor como subproceso y lo prueba con un cliente v2 **y** uno v1 (`listTools` + `callTool`); también comprueba que aprobar/rechazar no se exponen por MCP.
-- **Arranque:** `node --import tsx …/cli.ts mcp`, nunca `pnpm` (imprime en stdout y rompe el JSON-RPC). stdout es solo para MCP; los logs van a stderr. Guía en `docs/MCP.md`.
+- **Arranque:** `node …/arco/bin/arco.mjs mcp` (desde M2; dentro de este repo también sirve `node --import tsx arco/src/cli.ts mcp`), nunca `pnpm` (imprime en stdout y rompe el JSON-RPC). stdout es solo para MCP; los logs van a stderr. Guía en `docs/MCP.md`.
 - Solo se exponen las herramientas registradas (5 en M1; la lista exacta la fija el test de contrato). Las aprobaciones se deciden en el CLI local.
 
 ## Alternativas consideradas
