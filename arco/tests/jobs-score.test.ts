@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { JobInput } from "../src/jobs/models";
 import {
@@ -241,6 +242,12 @@ describe("loadProfile", () => {
     expect(loaded.skills).toContainEqual({ name: "TypeScript", level: 3 });
     expect(loaded.preferences?.roles).toContain("frontend");
     expect(loaded.warnings).toEqual([]);
+  });
+
+  it("a vault fresh from the template has no preferences yet, and nothing to warn about", async () => {
+    const template = fileURLToPath(new URL("../../templates/vault", import.meta.url));
+    const loaded = await loadProfile(new Vault({ vaultPath: template }));
+    expect(loaded).toEqual({ skills: [], learning: [], preferences: null, warnings: [] });
   });
 
   it("a broken or missing note becomes a warning, not a crash", async () => {
