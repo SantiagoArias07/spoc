@@ -30,7 +30,11 @@ const Salary = z
   .object({
     min: z.number().nonnegative().optional(),
     max: z.number().nonnegative().optional(),
-    currency: z.string().length(3).describe("ISO code, e.g. MXN or USD"),
+    currency: z
+      .string()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/)
+      .describe("ISO code, e.g. MXN or USD"),
     period: z.enum(["hora", "mensual", "anual"]),
   })
   .refine((s) => s.min !== undefined || s.max !== undefined, "salary needs min or max")

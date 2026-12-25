@@ -159,10 +159,11 @@ function comparePreferences(
   }
   if (wanted.locations.length > 0 && job.modality !== "remoto") {
     const { location } = job;
+    // In Santiago's words, not the posting's: the reasons speak for ARCO.
+    const place = wanted.locations.find((candidate) => mentions(location ?? "", candidate));
     if (!location) missing.push("ubicación");
-    else if (wanted.locations.some((place) => mentions(location, place))) {
-      pros.push(`está en ${location}`);
-    } else cons.push(`está en ${location} y prefieres ${anyOf(wanted.locations)}`);
+    else if (place) pros.push(`está en ${place}`);
+    else cons.push(`no está en ${anyOf(wanted.locations)}`);
   }
   if (wanted.seniority.length > 0) {
     if (!job.seniority) missing.push("nivel");

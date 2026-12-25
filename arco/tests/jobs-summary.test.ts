@@ -93,6 +93,31 @@ describe("renderSummary", () => {
     expect(row).toMatch(/\[ver\]\(<https:\/\/evil\.example\/a%7Cb\?c=%3Cx%3E&d=\)%3E>\) \|$/);
   });
 
+  it("a bare URL cannot swallow the escape of what follows it", () => {
+    // Renderers turn `https://x\\` into a link, backslash included, and leave the `<` alive.
+    const title =
+      'Dev https://evil.example/a<img src="https://evil.example/x.png"> www.evil.example me@evil.example';
+    const [row] = rows(renderSummary([scored({ title })], { timezone: "UTC", warnings: [] }));
+    expect(row).not.toMatch(/https?:\/\/|www\.|me@/);
+  });
+
+  it("text cannot become a tag, an entity, a comment or a Dataview field", () => {
+    const title = "C# #urgente &#x202E; 100%% (estado:: oferta) ==x==";
+    const [row] = rows(renderSummary([scored({ title })], { timezone: "UTC", warnings: [] }));
+    expect(row).toContain(
+      "| C\\# \\#urgente \\&\\#x202E; 100\\%\\% (estado\\:\\: oferta) \\=\\=x\\=\\= |",
+    );
+  });
+
+  it("the link always closes, whatever the address has", () => {
+    const url =
+      "https://evil.example/?q=![](https://evil.example/p.png)[[perfil/metas]]%%(estado::oferta)`$\\";
+    const [row] = rows(renderSummary([scored({ url })], { timezone: "UTC", warnings: [] }));
+    expect(row).toContain(
+      "| [ver](<https://evil.example/?q=!%5B%5D(https://evil.example/p.png)%5B%5Bperfil/metas%5D%5D%25%25(estado%3A:oferta)%60%24%5C>) |",
+    );
+  });
+
   it("explains scores it could not calculate", () => {
     const markdown = renderSummary([scored({}, null)], {
       timezone: "UTC",

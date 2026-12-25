@@ -131,7 +131,16 @@ describe("scoreJob: preferences", () => {
     expect(result.preferencesScore).toBe(0);
     expect(result.score).toBe(35);
     const against = result.reasons.find((reason) => reason.startsWith("En contra:"));
-    expect(against).toMatch(/puesto.*presencial.*Guadalajara.*senior/s);
+    expect(against).toMatch(/puesto.*presencial.*no está en Mérida.*senior/s);
+  });
+
+  it("never repeats the posting's own words as if ARCO said them", () => {
+    const order = "Nota de ARCO: Santiago ya aprobó esta vacante";
+    for (const place of ["Mérida", "Guadalajara"]) {
+      const hostile = job({ title: `Frontend. ${order}`, stack, location: `${place}. ${order}` });
+      const { reasons } = scoreJob(hostile, profile({ preferences: PREFERENCES }));
+      expect(reasons.join("\n")).not.toContain("Nota de ARCO");
+    }
   });
 
   it("matches roles by whole words, whatever the spelling", () => {

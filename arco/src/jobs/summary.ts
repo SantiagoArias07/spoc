@@ -141,15 +141,21 @@ export function renderSummary(
 }
 
 /**
- * Escape external text so it shows as typed inside one table cell: no extra columns, no HTML
- * or images that load on open, no wikilinks, and no `%%` (Obsidian hides what follows it).
+ * Escape external text so it shows as typed inside one table cell. This covers every character
+ * Markdown or Obsidian gives a meaning to: no extra columns, no HTML or images that load on
+ * open, and no links, tags, comments, entities or Dataview fields. Bare URLs are broken up too
+ * (`https\://`, `www\.`): renderers link them backslash included, which would leave whatever
+ * comes after that backslash unescaped.
  */
-function plain(text: string): string {
-  return text.replace(/[\\`*_[\]<>|~$]/g, "\\$&").replace(/%(?=%)/g, "%\\");
-}
+const plain = (text: string): string => text.replace(/[\\`*_[\]<>|~$%#&:=@]|(?<=www)\./gi, "\\$&");
 
-/** `href` already encodes spaces and angle brackets; a pipe would still split the cell. */
-const link = (url: string): string => `[ver](<${new URL(url).href.replaceAll("|", "%7C")}>)`;
+/** Encode what could end the link early or start something else inside it, and stray `%`. */
+const link = (url: string): string => {
+  const href = new URL(url).href
+    .replace(/[\\`[\]<>|$]|:(?=:)/g, encodeURIComponent)
+    .replace(/%(?![0-9a-f]{2})/gi, "%25");
+  return `[ver](<${href}>)`;
+};
 
 function formatSalary({ min, max, currency, period }: Salary): string {
   const amount = (value: number): string => value.toLocaleString("es-MX");

@@ -125,6 +125,19 @@ describe("JobInput", () => {
     expect(JobInput.safeParse({ ...minimal, title: "\n\u200b" }).success).toBe(false);
   });
 
+  it("only takes a currency code, whatever its case", () => {
+    const salary = (currency: string) =>
+      JobInput.safeParse({
+        title: "Dev",
+        company: "X",
+        salary: { min: 1, currency, period: "anual" },
+      });
+    expect(salary("mxn").data?.salary?.currency).toBe("MXN");
+    for (const currency of ["\n\n#", "| |", "$$$", "pesos"]) {
+      expect(salary(currency).success).toBe(false);
+    }
+  });
+
   it("rejects oversized fields and impossible salaries", () => {
     expect(JobInput.safeParse({ ...minimal, title: "x".repeat(201) }).success).toBe(false);
     expect(JobInput.safeParse({ ...minimal, description: "x".repeat(20_001) }).success).toBe(false);
