@@ -249,15 +249,18 @@ describe("VaultPusher", () => {
     expect(head(temp.remote, "main")).toBe(remoteHead);
   });
 
-  it("reports what git said when it cannot read the branch", async () => {
+  it.each([
+    ["remote", "cannot read the remotes"],
+    ["symbolic-ref", "cannot read HEAD"],
+    ["for-each-ref", "cannot read branch main"],
+  ])("reports what git said when git %s fails", async (query, problem) => {
     const temp = tempVaultWithRemote();
-    breakGit(temp.root, "for-each-ref");
+    breakGit(temp.root, query);
     const { pusher, reports } = wire(temp.vault);
     pusher.request();
     await pusher.flush();
     expect(reports).toHaveLength(1);
-    expect(reports[0]).toMatchObject({ ok: false, branch: "main" });
-    expect(reports[0]?.error).toMatch(/cannot read branch main: fatal: broken/);
+    expect(reports[0]).toMatchObject({ ok: false, error: `${problem}: fatal: broken` });
   });
 
   it("reports a detached HEAD without suggesting a command that cannot work", async () => {
@@ -291,12 +294,24 @@ describe("redactCredentials", () => {
     expect(redactCredentials("https://me:to/k@en@github.com/me/v.git")).toBe(
       "https://***@github.com/me/v.git",
     );
+    expect(redactCredentials("'https://example.com/v.git?private_token=tok/': Failed")).toBe(
+      "'https://example.com/v.git?*** Failed",
+    );
     expect(redactCredentials("https://github.com/me/v.git")).toBe("https://github.com/me/v.git");
     expect(redactCredentials("git@github.com:me/v.git")).toBe("git@github.com:me/v.git");
   });
 });
 
 describe("pushStatus", () => {
+  it("does not say up to date when git cannot count the commits", async () => {
+    const temp = tempVaultWithRemote();
+    breakGit(temp.root, "rev-list");
+    expect(await pushStatus(temp.vault)).toEqual({
+      kind: "blocked",
+      problem: "cannot count the commits left to push: fatal: broken",
+    });
+  });
+
   it("says where the vault goes and how many commits are waiting", async () => {
     const temp = tempVaultWithRemote();
     expect(await pushStatus(temp.vault)).toEqual({

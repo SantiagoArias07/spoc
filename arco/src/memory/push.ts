@@ -120,12 +120,16 @@ export class VaultPusher {
 export async function pushStatus(vaultPath: string): Promise<PushStatus> {
   const target = await readTarget(vaultPath);
   if (target.kind === "no_remote") return target;
-  if (target.kind === "blocked") return { kind: target.kind, problem: target.problem };
+  if (target.kind === "blocked") return { kind: "blocked", problem: target.problem };
 
   const urls = await runGit(vaultPath, ["remote", "get-url", "--push", "--all", target.remote]);
   const pending = await runGit(vaultPath, ["rev-list", "--count", "@{upstream}..HEAD"]);
   // Without a remote-tracking ref nothing is known to be pushed, so every commit counts.
   const ahead = pending.ok ? pending : await runGit(vaultPath, ["rev-list", "--count", "HEAD"]);
+  if (!ahead.ok) {
+    const problem = `cannot count the commits left to push: ${describeFailure(ahead)}`;
+    return { kind: "blocked", problem };
+  }
   return {
     kind: "tracking",
     branch: target.branch,
@@ -134,9 +138,9 @@ export async function pushStatus(vaultPath: string): Promise<PushStatus> {
   };
 }
 
-/** Remove `user:password@` from any URL in a text, so tokens never reach the log. */
+/** Remove `user:password@` and `?query` from any URL in a text: tokens never reach the log. */
 export function redactCredentials(text: string): string {
-  return text.replace(/(\w+:\/\/)\S*@/g, "$1***@");
+  return text.replace(/(\w+:\/\/)\S*@/g, "$1***@").replace(/(\w+:\/\/[^\s?]*\?)\S*/g, "$1***");
 }
 
 type Target =
@@ -146,13 +150,20 @@ type Target =
 
 /** The current branch, its commit and its configured upstream. Never guesses a destination. */
 async function readTarget(vaultPath: string): Promise<Target> {
+  const blocked = (problem: string, branch = "", commit = ""): Target => {
+    return { kind: "blocked", branch, commit, problem };
+  };
   const remotes = await runGit(vaultPath, ["remote"]);
+  if (!remotes.ok) return blocked(`cannot read the remotes: ${describeFailure(remotes)}`);
   if (remotes.stdout.trim() === "") return { kind: "no_remote" };
 
-  const head = (await runGit(vaultPath, ["symbolic-ref", "--quiet", "HEAD"])).stdout.trim();
+  const symbolic = await runGit(vaultPath, ["symbolic-ref", "--quiet", "HEAD"]);
+  const head = symbolic.stdout.trim();
   if (head === "") {
-    const problem = "the vault is not on a branch (detached HEAD); run: git switch <branch>";
-    return { kind: "blocked", branch: "(detached HEAD)", commit: "", problem };
+    // --quiet: git explains any failure except this one, HEAD not being on a branch.
+    return symbolic.stderr.trim() === ""
+      ? blocked("the vault is not on a branch (detached HEAD); run: git switch <branch>")
+      : blocked(`cannot read HEAD: ${describeFailure(symbolic)}`);
   }
   const branch = head.replace(/^refs\/heads\//, "");
 
@@ -162,13 +173,12 @@ async function readTarget(vaultPath: string): Promise<Target> {
   const found = await runGit(vaultPath, ["for-each-ref", format, head]);
   const [commit = "", remote, ref] = found.stdout.trim().split(" ");
   if (commit === "") {
-    const problem = `cannot read branch ${branch}: ${describeFailure(found, DEFAULT_TIMEOUT_MS)}`;
-    return { kind: "blocked", branch, commit, problem };
+    return blocked(`cannot read branch ${branch}: ${describeFailure(found)}`, branch);
   }
   // "." means the upstream is another local branch, which is not a backup.
   if (!remote || !ref || remote === ".") {
-    const problem = `branch ${branch} has no upstream; run: git push -u origin ${branch}`;
-    return { kind: "blocked", branch, commit, problem };
+    const fix = `git push -u origin ${branch}`;
+    return blocked(`branch ${branch} has no upstream; run: ${fix}`, branch, commit);
   }
   return { kind: "tracking", branch, commit, remote, ref };
 }
@@ -180,7 +190,7 @@ interface GitResult {
   timedOut: boolean;
 }
 
-function describeFailure(result: GitResult, timeoutMs: number): string {
+function describeFailure(result: GitResult, timeoutMs = DEFAULT_TIMEOUT_MS): string {
   if (result.timedOut) return `timed out after ${timeoutMs / 1000}s`;
   const lines = result.stderr
     .split("\n")
