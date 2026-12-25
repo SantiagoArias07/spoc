@@ -120,4 +120,29 @@ describe("Vault", () => {
 
     expect(commitCount(vault)).toBe(before + 3);
   });
+
+  it("update reads and writes in one step, so parallel edits do not lose each other", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const append = (line: string) =>
+      v.update("00-inbox/lista.md", (current) => `${current ?? ""}${line}\n`, `add ${line}`);
+    await Promise.all(["a", "b", "c", "d"].map(append));
+    expect(await v.readRaw("00-inbox/lista.md")).toBe("a\nb\nc\nd\n");
+  });
+
+  it("update writes nothing when the edit refuses, and later writes still work", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const before = commitCount(vault);
+    const refuse = v.update(
+      "perfil/metas.md",
+      () => {
+        throw new Error("no quiero");
+      },
+      "never",
+    );
+    await expect(refuse).rejects.toThrow("no quiero");
+    expect(commitCount(vault)).toBe(before);
+    expect((await v.writeRaw("00-inbox/x.md", "x\n", "x")).committed).toBe(true);
+  });
 });

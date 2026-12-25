@@ -103,9 +103,25 @@ export class Vault {
 
   /** Write raw markdown to a path and commit it. */
   async writeRaw(relPath: string, content: string, message: string): Promise<CommitResult> {
+    return this.update(relPath, () => content, message);
+  }
+
+  /**
+   * Read a file, change it and commit it as a single step: no other write of this process can
+   * land in between. `edit` gets the current text (null if there is no file yet) and returns
+   * the new one, or throws to leave everything as it was. It must not write to the vault
+   * itself: that write would wait for this one to finish.
+   */
+  async update(
+    relPath: string,
+    edit: (current: string | null) => string | Promise<string>,
+    message: string,
+  ): Promise<CommitResult> {
     return this.enqueue(async () => {
       await this.ensureGitRoot(); // refuse before writing if the vault isn't its own git root
       const abs = this.resolve(relPath);
+      const current = (await this.exists(relPath)) ? await readFile(abs, "utf8") : null;
+      const content = await edit(current);
       await mkdir(dirname(abs), { recursive: true });
       await writeFile(abs, content, "utf8");
       return this.commitPath(toPosix(relPath), message);
