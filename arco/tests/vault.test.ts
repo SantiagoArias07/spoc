@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -92,6 +92,19 @@ describe("Vault", () => {
     const v = new Vault({ vaultPath: setupVault() });
     await expect(v.readRaw("../secret.txt")).rejects.toThrow(/escapes the vault/);
     await expect(v.writeRaw("../evil.md", "x", "m")).rejects.toThrow(/escapes the vault/);
+  });
+
+  it("refuses to touch .git, which decides where the vault is pushed", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const config = readFileSync(join(vault, ".git", "config"), "utf8");
+    // macOS disks ignore case, so .GIT is the same folder there.
+    for (const path of [".git/config", "areas/../.git/config", ".GIT/config", ".git/hooks/x"]) {
+      await expect(v.readRaw(path)).rejects.toThrow(/inside \.git/);
+      await expect(v.writeRaw(path, "x", "m")).rejects.toThrow(/inside \.git/);
+    }
+    expect(readFileSync(join(vault, ".git", "config"), "utf8")).toBe(config);
+    await v.writeRaw(".gitignore", "*.tmp\n", "a dotfile is fine");
   });
 
   it("serializes concurrent writes into separate commits", async () => {

@@ -50,12 +50,18 @@ export class Vault {
     this.onCommit = options.onCommit;
   }
 
-  /** Resolve a vault-relative path to an absolute one, refusing to escape the vault. */
+  /**
+   * Resolve a vault-relative path to an absolute one, refusing to escape the vault or to enter
+   * `.git`: its config decides where the vault is pushed, and its hooks run on every commit.
+   */
   resolve(relPath: string): string {
     const abs = resolve(this.vaultPath, relPath);
     const rel = relative(this.vaultPath, abs);
     if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
       throw new Error(`path escapes the vault: ${relPath}`);
+    }
+    if (rel.split(/[\\/]/).some((part) => part.toLowerCase() === ".git")) {
+      throw new Error(`path is inside .git: ${relPath}`);
     }
     return abs;
   }
