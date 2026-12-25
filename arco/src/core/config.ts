@@ -20,6 +20,8 @@ const ConfigSchema = z.object({
   dataDir: z.string().min(1).transform(expandPath),
   timezone: z.string().min(1),
   readOnly: envBoolean,
+  /** Push the vault to its git remote after each commit (docs/adr/0009). */
+  vaultPush: envBoolean,
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
@@ -36,5 +38,7 @@ export function loadConfig(options: LoadConfigOptions = {}): Config {
     dataDir: env.ARCO_DATA_DIR ?? "~/.arco",
     timezone: env.ARCO_TIMEZONE ?? "America/Mexico_City",
     readOnly: env.ARCO_READ_ONLY ?? false,
+    // `||`, not `??`: a blank line in .env must not silently turn the backup off.
+    vaultPush: env.ARCO_VAULT_PUSH || true,
   });
 }

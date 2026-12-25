@@ -18,6 +18,8 @@ export const ARCO_AUTHOR = { name: "ARCO", email: "arco@localhost" } as const;
 export interface VaultOptions {
   vaultPath: string;
   layout?: VaultLayout;
+  /** Called after each commit, e.g. to back the vault up. Must return at once and not throw. */
+  onCommit?: () => void;
 }
 
 export interface CommitResult {
@@ -38,12 +40,14 @@ const toPosix = (p: string): string => p.replaceAll("\\", "/");
 export class Vault {
   readonly vaultPath: string;
   readonly layout: VaultLayout;
+  private readonly onCommit: (() => void) | undefined;
   private writeChain: Promise<unknown> = Promise.resolve();
   private gitRootChecked = false;
 
   constructor(options: VaultOptions) {
     this.vaultPath = resolve(options.vaultPath);
     this.layout = options.layout ?? DEFAULT_LAYOUT;
+    this.onCommit = options.onCommit;
   }
 
   /** Resolve a vault-relative path to an absolute one, refusing to escape the vault. */
@@ -135,7 +139,9 @@ export class Vault {
       return { committed: false, commit: await this.head(), paths: [relPath] };
     }
     await this.git(["commit", "-m", message, "--", relPath]);
-    return { committed: true, commit: await this.head(), paths: [relPath] };
+    const commit = await this.head();
+    this.onCommit?.();
+    return { committed: true, commit, paths: [relPath] };
   }
 
   private head(): Promise<string> {

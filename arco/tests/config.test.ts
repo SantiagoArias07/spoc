@@ -24,6 +24,12 @@ describe("loadConfig", () => {
     expect(config.vaultPath).toBe("/tmp/v");
     expect(config.dataDir).toBe("/tmp/d");
   });
+
+  it("pushes the vault by default, and only an explicit value turns it off", () => {
+    expect(loadConfig({ env: {} }).vaultPush).toBe(true);
+    expect(loadConfig({ env: { ARCO_VAULT_PUSH: "" } }).vaultPush).toBe(true); // blank in .env
+    expect(loadConfig({ env: { ARCO_VAULT_PUSH: "false" } }).vaultPush).toBe(false);
+  });
 });
 
 describe("expandPath", () => {

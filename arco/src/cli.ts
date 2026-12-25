@@ -118,7 +118,7 @@ tools
         process.exitCode = 1;
       }
     } finally {
-      close();
+      await close();
     }
   });
 
@@ -130,7 +130,7 @@ approvals
   .command("list")
   .description("List approvals")
   .option("--pending", "only pending approvals")
-  .action((options: { pending?: boolean }) => {
+  .action(async (options: { pending?: boolean }) => {
     const { ctx, close } = createRuntime("cli");
     try {
       const rows = ctx.approvals.list(options.pending ? { status: "pending" } : {});
@@ -144,7 +144,7 @@ approvals
         );
       }
     } finally {
-      close();
+      await close();
     }
   });
 
@@ -161,7 +161,7 @@ approvals
       console.log(outcome.message);
       if (!outcome.ok) process.exitCode = 1;
     } finally {
-      close();
+      await close();
     }
   });
 
@@ -178,7 +178,7 @@ approvals
       console.log(outcome.message);
       if (!outcome.ok) process.exitCode = 1;
     } finally {
-      close();
+      await close();
     }
   });
 
