@@ -10,7 +10,7 @@ Cada escritura de ARCO es un commit, pero se quedaba en la Mac: perderla era per
 - Después de cada commit, ARCO hace `git push` del vault en segundo plano. La captura no espera a GitHub.
 - **Un solo destino:** la rama actual, a su upstream, que configuraste tú con `git push -u`. Las herramientas de ARCO no pueden tocar `.git/`, así que no pueden cambiarlo.
 - **No es una herramienta:** ningún cliente ni texto puede pedir un push o elegir a dónde va.
-- **Nunca** `--force`, `pull` ni `merge`. Si GitHub tiene commits que la Mac no, el push se rechaza y lo resuelves tú con `git pull`.
+- **Nunca** `--force`, `pull` ni `merge`. Si GitHub tiene commits que la Mac no, el push se rechaza y lo resuelves tú con `git pull --no-rebase`.
 - Uno a la vez, con límite de 30 segundos y sin pedir contraseñas. Los commits que llegan mientras tanto se suben juntos en el siguiente.
 - **Si falla, solo se registra:** la nota y el commit quedan intactos, el evento `vault_push` guarda el error (sin credenciales) y el siguiente push sube todo lo pendiente. `arco doctor` dice a dónde sube, cuántos commits faltan y cuál fue el último error.
 - `ARCO_VAULT_PUSH=false` lo apaga. Con `ARCO_READ_ONLY=true` no hay commits, así que tampoco hay push.

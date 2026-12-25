@@ -7,7 +7,7 @@ El vault es la memoria de largo plazo de SPOC + ARCO. Es tuyo, se lee como texto
 - **Nunca** dentro del repo `spoc`, porque ese es público.
 - No lo pongas en iCloud Drive: git e iCloud se llevan mal. Tu iPhone llega al vault a través de SPOC (Claude, Telegram), no sincronizando archivos.
 - Opcional: ábrelo con Obsidian en la Mac para leerlo y editarlo cómodo. Las plantillas usan el formato de su plugin de plantillas.
-- Cada commit de ARCO sube solo a ese repo (ADR 0009). `pnpm arco doctor` dice a dónde sube y si falta algo por subir. Si editaste en otro lado y el push se rechaza, haz `git pull` en el vault: ARCO no fusiona por ti.
+- Cada commit de ARCO sube solo a ese repo (ADR 0009). `pnpm arco doctor` dice a dónde sube y si falta algo por subir. Si editaste en otro lado (por ejemplo, en github.com) y el push se rechaza, haz `git pull --no-rebase` en el vault: ARCO no fusiona por ti. El siguiente commit sube todo lo pendiente.
 
 ## Crear el vault
 Desde la raíz del repo `spoc`:

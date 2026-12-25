@@ -116,6 +116,20 @@ describe("runDoctor: vault push", () => {
     expect(line).toContain("does not appear to be a git repository");
   });
 
+  it("says how to fix the usual case: a commit made elsewhere, e.g. on github.com", async () => {
+    const temp = tempVaultWithRemote();
+    const env = { ARCO_VAULT_PATH: temp.vault, ARCO_DATA_DIR: temp.data };
+    const other = join(temp.root, "other");
+    git(temp.root, "clone", "-q", temp.remote, other);
+    git(other, "commit", "-q", "--allow-empty", "-m", "edited elsewhere");
+    git(other, "push", "-q");
+    const { ctx, close } = createRuntime("cli", loadConfig({ env }));
+    await ctx.vault.writeRaw("00-inbox/a.md", "a\n", "write a");
+    await close();
+
+    expect((await pushLine(env)).line).toMatch(/^!.*\[rejected\].*git pull --no-rebase/);
+  });
+
   it("warns when there is no remote, no upstream, or the push is off", async () => {
     const local = tempVault();
     const noRemote = await pushLine({ ARCO_VAULT_PATH: local.vault, ARCO_DATA_DIR: local.data });

@@ -162,7 +162,10 @@ async function checkVaultPush(config: Config): Promise<Check> {
   if (push.ahead === 0) return check("ok", `${destination}, up to date`);
   const pending = `${push.ahead} commit${push.ahead === 1 ? "" : "s"} not pushed to ${destination}`;
   const error = lastPushError(config.dataDir);
-  return check("warn", error ? `${pending}; last error: ${error}` : pending);
+  if (!error) return check("warn", pending);
+  // Rejected: the remote has commits this copy does not, and ARCO never merges on its own.
+  const fix = error.includes("[rejected]") ? " (run git pull --no-rebase in the vault)" : "";
+  return check("warn", `${pending}; last error: ${error}${fix}`);
 }
 
 /** The logged reason of the latest push, if it failed. Never creates the database. */
