@@ -25,7 +25,7 @@ Queremos que cualquier asistente (Claude, Duet, Meta AI, lo que salga) use la me
 - **Transporte:** stdio con `serveStdio(() => buildServer(ctx))`. `serveStdio` negocia la era por conexión, así que un solo servidor atiende a clientes v1 y v2.
 - **Contrato:** `arco/tests/mcp.test.ts` arranca el servidor como subproceso y lo prueba con un cliente v2 **y** uno v1 (`listTools` + `callTool`); también comprueba que aprobar/rechazar no se exponen por MCP.
 - **Arranque:** `node --import tsx …/cli.ts mcp`, nunca `pnpm` (imprime en stdout y rompe el JSON-RPC). stdout es solo para MCP; los logs van a stderr. Guía en `docs/MCP.md`.
-- Solo las 5 herramientas se exponen; las aprobaciones se deciden en el CLI local.
+- Solo se exponen las herramientas registradas (5 en M1; la lista exacta la fija el test de contrato). Las aprobaciones se deciden en el CLI local.
 
 ## Alternativas consideradas
 - Solo REST: cada asistente necesitaría su propia integración.

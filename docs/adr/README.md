@@ -11,3 +11,5 @@ Cada decisión estructural queda escrita: qué decidimos, por qué y cuándo rev
 | [0005](0005-cerebro-agnostico.md) | Cerebro agnóstico de proveedor | Aceptado |
 | [0006](0006-rentar-vs-construir.md) | Rentar vs construir | Aceptado |
 | [0007](0007-politicas-en-el-servidor.md) | Motor de políticas en el servidor | Aceptado |
+| [0008](0008-vacantes-en-sqlite.md) | Vacantes en SQLite, con solo el resumen en el vault | Aceptado |
+| [0009](0009-push-automatico-del-vault.md) | Push automático del vault después de cada commit | Aceptado |
