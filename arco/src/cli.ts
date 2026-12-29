@@ -4,7 +4,7 @@ import { createInterface } from "node:readline/promises";
 import { Command } from "commander";
 import { renderApproval, runApprove, runReject, type Tty } from "./approvals-cli";
 import { createRuntime } from "./context";
-import { loadConfig } from "./core/config";
+import { ENV_FILE, loadConfig } from "./core/config";
 import { runDoctor } from "./doctor";
 import { startStdioServer } from "./gateway/mcpServer";
 import { VaultIndex } from "./memory/index";
@@ -13,10 +13,11 @@ import { Vault } from "./memory/vault";
 import { appliers, getTool, listTools } from "./tools/index";
 import { version } from "./version";
 
-// Load .env from the current directory if present; loadConfig still reads process.env.
+// Load this checkout's .env if present; loadConfig still reads process.env. Never the one in the
+// current directory: an MCP client may start ARCO inside somebody else's project.
 // Explicit env vars win over .env (Node precedence), which is what keeps the real vault safe.
-if (existsSync(".env")) {
-  process.loadEnvFile(".env");
+if (existsSync(ENV_FILE)) {
+  process.loadEnvFile(ENV_FILE);
 }
 
 /** A real terminal prompt for approvals; isTty is false under a non-interactive shell. */
@@ -70,7 +71,9 @@ program
   .command("mcp")
   .description("Run the MCP server over stdio (for Claude Desktop / Claude Code)")
   .action(() => {
-    const { ctx } = createRuntime("mcp");
+    const { ctx, close } = createRuntime("mcp");
+    // Clients stop the server with SIGTERM. Let a push in progress end and be logged first.
+    process.once("SIGTERM", () => void close().finally(() => process.exit()));
     // stdout is the JSON-RPC channel; diagnostics go to stderr only.
     process.stderr.write("arco: MCP server listening on stdio\n");
     startStdioServer(ctx, version);
@@ -118,7 +121,7 @@ tools
         process.exitCode = 1;
       }
     } finally {
-      close();
+      await close();
     }
   });
 
@@ -130,7 +133,7 @@ approvals
   .command("list")
   .description("List approvals")
   .option("--pending", "only pending approvals")
-  .action((options: { pending?: boolean }) => {
+  .action(async (options: { pending?: boolean }) => {
     const { ctx, close } = createRuntime("cli");
     try {
       const rows = ctx.approvals.list(options.pending ? { status: "pending" } : {});
@@ -144,7 +147,7 @@ approvals
         );
       }
     } finally {
-      close();
+      await close();
     }
   });
 
@@ -161,7 +164,7 @@ approvals
       console.log(outcome.message);
       if (!outcome.ok) process.exitCode = 1;
     } finally {
-      close();
+      await close();
     }
   });
 
@@ -178,7 +181,7 @@ approvals
       console.log(outcome.message);
       if (!outcome.ok) process.exitCode = 1;
     } finally {
-      close();
+      await close();
     }
   });
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zonedParts } from "../core/time";
-import type { Frontmatter } from "../memory/models";
+import { parseNote, serializeNote } from "../memory/frontmatter";
 import { defineTool } from "./registry";
 
 export const journalAppend = defineTool(
@@ -17,18 +17,14 @@ export const journalAppend = defineTool(
     const rel = `${ctx.vault.layout.journal}/${year}/${date}.md`;
     const line = `- ${hm} ${input.text}`;
 
-    let frontmatter: Frontmatter;
-    let body: string;
-    if (await ctx.vault.exists(rel)) {
-      const note = await ctx.vault.read(rel);
-      frontmatter = note.frontmatter;
-      body = `${note.body.trimEnd()}\n${line}\n`;
-    } else {
-      frontmatter = { type: "journal", created: date };
-      body = `# ${date}\n\n${line}\n`;
-    }
-
-    const result = await ctx.vault.writeNote(rel, frontmatter, body, `journal: ${date}`);
+    const append = (current: string | null): string => {
+      if (current === null) {
+        return serializeNote({ type: "journal", created: date }, `# ${date}\n\n${line}\n`);
+      }
+      const { frontmatter, body } = parseNote(current, rel);
+      return serializeNote(frontmatter, `${body.trimEnd()}\n${line}\n`);
+    };
+    const result = await ctx.vault.update(rel, append, `journal: ${date}`);
     await ctx.index.indexOne(rel);
     return { path: rel, commit: result.commit };
   },

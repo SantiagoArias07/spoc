@@ -4,6 +4,8 @@ import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/pro
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { parseNote, serializeNote } from "./frontmatter";
+import { gitEnv } from "./git-env";
+import { withFileLock } from "./lock";
 import { DEFAULT_LAYOUT, type Frontmatter, type Note, type VaultLayout } from "./models";
 
 const exec = promisify(execFile);
@@ -18,7 +20,13 @@ export const ARCO_AUTHOR = { name: "ARCO", email: "arco@localhost" } as const;
 export interface VaultOptions {
   vaultPath: string;
   layout?: VaultLayout;
+  /** Called after each commit, e.g. to back the vault up. Must return at once and not throw. */
+  onCommit?: () => void;
+  /** How long a write waits for another ARCO process to finish its own. */
+  lockTimeoutMs?: number;
 }
+
+const LOCK_TIMEOUT_MS = 15_000;
 
 export interface CommitResult {
   /** False when the write produced no change (nothing to commit). */
@@ -32,26 +40,36 @@ const toPosix = (p: string): string => p.replaceAll("\\", "/");
 
 /**
  * Read/write access to the Markdown vault. Every write is one git commit authored
- * by ARCO, so the whole history is revertible. Writes are serialized through an
- * in-process queue so concurrent tool calls never interleave git operations.
+ * by ARCO, so the whole history is revertible. Writes happen one at a time: a queue orders
+ * those of this process, and a lock in `.git` those of every ARCO process on this machine.
  */
 export class Vault {
   readonly vaultPath: string;
   readonly layout: VaultLayout;
+  private readonly onCommit: (() => void) | undefined;
   private writeChain: Promise<unknown> = Promise.resolve();
-  private gitRootChecked = false;
+  private readonly lockTimeoutMs: number;
+  private gitDir: string | undefined;
 
   constructor(options: VaultOptions) {
     this.vaultPath = resolve(options.vaultPath);
     this.layout = options.layout ?? DEFAULT_LAYOUT;
+    this.onCommit = options.onCommit;
+    this.lockTimeoutMs = options.lockTimeoutMs ?? LOCK_TIMEOUT_MS;
   }
 
-  /** Resolve a vault-relative path to an absolute one, refusing to escape the vault. */
+  /**
+   * Resolve a vault-relative path to an absolute one, refusing to escape the vault or to enter
+   * `.git`: its config decides where the vault is pushed, and its hooks run on every commit.
+   */
   resolve(relPath: string): string {
     const abs = resolve(this.vaultPath, relPath);
     const rel = relative(this.vaultPath, abs);
     if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
       throw new Error(`path escapes the vault: ${relPath}`);
+    }
+    if (rel.split(/[\\/]/).some((part) => part.toLowerCase() === ".git")) {
+      throw new Error(`path is inside .git: ${relPath}`);
     }
     return abs;
   }
@@ -93,12 +111,30 @@ export class Vault {
 
   /** Write raw markdown to a path and commit it. */
   async writeRaw(relPath: string, content: string, message: string): Promise<CommitResult> {
+    return this.update(relPath, () => content, message);
+  }
+
+  /**
+   * Read a file, change it and commit it as a single step: no other ARCO write, from this process
+   * or another, can land in between. `edit` gets the current text (null if there is no file
+   * yet) and returns the new one, or throws to leave everything as it was. It must not write
+   * to the vault itself: that write would wait for this one to finish.
+   */
+  async update(
+    relPath: string,
+    edit: (current: string | null) => string | Promise<string>,
+    message: string,
+  ): Promise<CommitResult> {
     return this.enqueue(async () => {
-      await this.ensureGitRoot(); // refuse before writing if the vault isn't its own git root
       const abs = this.resolve(relPath);
-      await mkdir(dirname(abs), { recursive: true });
-      await writeFile(abs, content, "utf8");
-      return this.commitPath(toPosix(relPath), message);
+      const gitDir = await this.ownGitDir(); // refuse before writing if it isn't its own git root
+      return withFileLock(join(gitDir, "arco-lock.db"), this.lockTimeoutMs, async () => {
+        const current = (await this.exists(relPath)) ? await readFile(abs, "utf8") : null;
+        const content = await edit(current);
+        await mkdir(dirname(abs), { recursive: true });
+        await writeFile(abs, content, "utf8");
+        return this.commitPath(toPosix(relPath), message);
+      });
     });
   }
 
@@ -113,19 +149,21 @@ export class Vault {
   }
 
   /**
-   * Refuse to write unless the vault is the ROOT of its own git repo. Otherwise a vault that
-   * sits inside another repo (e.g. a fixtures folder inside this one) would get its writes
-   * committed into that parent repo. Checked once per instance.
+   * The vault's `.git` folder. Throws unless the vault is the ROOT of its own git repo:
+   * otherwise a vault that sits inside another repo (e.g. a fixtures folder inside this one)
+   * would get its writes committed into that parent repo. Checked once per instance.
    */
-  private async ensureGitRoot(): Promise<void> {
-    if (this.gitRootChecked) return;
-    const top = (await this.git(["rev-parse", "--show-toplevel"]).catch(() => "")).trim();
+  private async ownGitDir(): Promise<string> {
+    if (this.gitDir) return this.gitDir;
+    const args = ["rev-parse", "--show-toplevel", "--absolute-git-dir"];
+    const [top = "", gitDir = ""] = (await this.git(args).catch(() => "")).trim().split("\n");
     const vaultReal = await realpath(this.vaultPath).catch(() => this.vaultPath);
     const topReal = top ? await realpath(top).catch(() => top) : "";
-    if (topReal !== vaultReal) {
+    if (topReal !== vaultReal || gitDir === "") {
       throw new Error(`vault is not its own git repository root: ${this.vaultPath}`);
     }
-    this.gitRootChecked = true;
+    this.gitDir = gitDir;
+    return gitDir;
   }
 
   private async commitPath(relPath: string, message: string): Promise<CommitResult> {
@@ -135,7 +173,9 @@ export class Vault {
       return { committed: false, commit: await this.head(), paths: [relPath] };
     }
     await this.git(["commit", "-m", message, "--", relPath]);
-    return { committed: true, commit: await this.head(), paths: [relPath] };
+    const commit = await this.head();
+    this.onCommit?.();
+    return { committed: true, commit, paths: [relPath] };
   }
 
   private head(): Promise<string> {
@@ -148,13 +188,12 @@ export class Vault {
       encoding: "utf8",
       maxBuffer: 16 * 1024 * 1024,
       // Author and committer, so commits work even without a global git identity.
-      env: {
-        ...process.env,
+      env: gitEnv({
         GIT_AUTHOR_NAME: ARCO_AUTHOR.name,
         GIT_AUTHOR_EMAIL: ARCO_AUTHOR.email,
         GIT_COMMITTER_NAME: ARCO_AUTHOR.name,
         GIT_COMMITTER_EMAIL: ARCO_AUTHOR.email,
-      },
+      }),
     });
     return stdout;
   }

@@ -6,11 +6,12 @@ tags: [habilidades]
 aliases: [competencias]
 skills:
   - name: TypeScript
-    level: intermedio
+    level: 3
     evidence: proyectos de clase
   - name: SQL
-    level: básico
+    level: 1
     evidence: un curso
+learning: [Docker]
 ---
 # Habilidades
 

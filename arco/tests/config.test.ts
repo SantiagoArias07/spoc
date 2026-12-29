@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { expandPath, loadConfig } from "../src/core/config";
 
 describe("loadConfig", () => {
@@ -24,9 +25,25 @@ describe("loadConfig", () => {
     expect(config.vaultPath).toBe("/tmp/v");
     expect(config.dataDir).toBe("/tmp/d");
   });
+
+  it("pushes the vault by default, and only an explicit value turns it off", () => {
+    expect(loadConfig({ env: {} }).vaultPush).toBe(true);
+    expect(loadConfig({ env: { ARCO_VAULT_PUSH: "" } }).vaultPush).toBe(true); // blank in .env
+    expect(loadConfig({ env: { ARCO_VAULT_PUSH: "false" } }).vaultPush).toBe(false);
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("expandPath", () => {
+  it("counts relative paths from the checkout, wherever ARCO starts", () => {
+    vi.spyOn(process, "cwd").mockReturnValue("/some/other/project");
+    const checkout = fileURLToPath(new URL("../../", import.meta.url));
+    expect(expandPath("my-vault")).toBe(`${checkout}my-vault`);
+  });
+
   it("expands a leading ~ to the home directory", () => {
     expect(expandPath("~/spoc-vault")).toBe(`${homedir()}/spoc-vault`);
   });

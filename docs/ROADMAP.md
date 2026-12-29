@@ -41,9 +41,10 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 **Hecho cuando:** en Claude Desktop preguntas por tus metas y responde desde tu vault; "anota: ..." crea una nota con commit; un cambio a `perfil/metas.md` queda pendiente hasta que lo apruebas.
 
 ### M2 · Lo que ningún asistente sabe de ti (semana 2)
-- [ ] `canvas_upcoming`: API de Canvas con token personal o, si no se puede, el feed iCal del calendario de Canvas.
-- [ ] Radar de empleo: `job_add`, `job_score`, `job_pipeline`, `job_update_status`, con resumen regenerado en el vault.
-- [ ] `perfil/habilidades.md` alimenta el score.
+- [ ] `canvas_upcoming`: el feed iCal del calendario de Canvas o la API con token personal. *Febrero de 2027, cuando aparezcan los cursos. Recomendado empezar por iCal: desde julio de 2026 los tokens de alumno caducan en 30 días como máximo.*
+- [x] Radar de empleo: `job_add`, `job_score`, `job_pipeline`, `job_update_status`, con resumen regenerado en el vault.
+- [x] `perfil/habilidades.md` alimenta el score, y el bloque opcional `job_search` de `perfil/metas.md` también.
+- [x] Push automático del vault a GitHub después de cada commit; si falla, queda registrado y `arco doctor` lo muestra.
 
 **Hecho cuando:** desde Claude preguntas "¿qué entregas tengo esta semana?" y "agrega y puntúa esta vacante" y responde con datos reales.
 
@@ -67,11 +68,15 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 **Hecho cuando:** recibes el digest en Telegram, capturas una nota de voz y apruebas una acción T2 desde el teléfono.
 
 ### M5 · Siempre encendido (semanas 5 y 6)
-- [ ] Docker Compose, servidor, scheduler con `arco pause` y `arco resume`, healthcheck y backups.
+- [ ] Docker Compose, servidor, scheduler con `arco pause` y `arco resume`, healthcheck y backups de `ARCO_DATA_DIR` (ahí viven las vacantes; el vault ya se sube solo desde M2).
 - [ ] Tailscale entre Mac, iPhone y servidor.
 - [ ] MCP remoto con OAuth (solo tu identidad), agregado como conector personalizado en Claude (iPhone y Duet).
 - [ ] Atajo "SPOC" para Siri y Apple Watch.
 - [ ] `docs/DEPLOY.md`.
+- [ ] Pendientes menores de la revisión de seguridad de M2:
+  - [ ] El bloqueo de `.git/` en `Vault.resolve` no sigue symlinks: resolver la ruta real antes de leer o escribir.
+  - [ ] Al cerrar, el servidor MCP no espera a las herramientas en curso: esperarlas, con límite de tiempo, antes de cerrar las bases.
+  - [ ] `redactCredentials` no oculta tokens en la ruta ni después de `#` en la URL del remoto.
 
 **Hecho cuando:** con la Mac apagada te llega el digest a las 7:00, y desde el iPhone (Claude o "Oye Siri, SPOC") consultas tu vault.
 

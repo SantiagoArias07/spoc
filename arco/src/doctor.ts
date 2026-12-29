@@ -1,11 +1,14 @@
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { type Config, loadConfig } from "./core/config";
+import { openOperationalDb } from "./core/db";
+import { EventLog } from "./core/events";
 import { splitFrontmatter } from "./memory/frontmatter";
 import { isIndexablePath } from "./memory/index";
 import { Frontmatter } from "./memory/models";
+import { PUSH_EVENT, pushStatus } from "./memory/push";
 import { Vault } from "./memory/vault";
 
 type Status = "ok" | "warn" | "fail";
@@ -98,6 +101,7 @@ export async function runDoctor(env: NodeJS.ProcessEnv = process.env): Promise<n
         ? { name: "vault git", status: "ok", detail: "git repository" }
         : { name: "vault git", status: "warn", detail: "not a git repository (run git init)" },
     );
+    if (isGitRepo) checks.push(await checkVaultPush(config));
 
     const invalid = await invalidFrontmatter(config.vaultPath);
     checks.push(
@@ -138,6 +142,44 @@ function report(checks: Check[]): number {
   const failed = checks.some((check) => check.status === "fail");
   console.log(failed ? "\ndoctor: FAIL" : "\ndoctor: OK");
   return failed ? 1 : 0;
+}
+
+/** Where the vault's commits end up. A failed push is only logged, so this is where it shows. */
+async function checkVaultPush(config: Config): Promise<Check> {
+  const check = (status: Status, detail: string): Check => ({ name: "vault push", status, detail });
+  if (!config.vaultPush) {
+    return check("warn", "off (ARCO_VAULT_PUSH=false): commits stay on this machine");
+  }
+  const push = await pushStatus(config.vaultPath);
+  if (push.kind === "no_remote") {
+    return check("warn", "no remote: commits stay on this machine (see docs/VAULT.md)");
+  }
+  if (push.kind === "blocked") return check("warn", push.problem);
+  const destination = `${push.urls.join(", ")} (${push.branch})`;
+  if (push.ahead === 0) return check("ok", `${destination}, up to date`);
+  const pending = `${push.ahead} commit${push.ahead === 1 ? "" : "s"} not pushed to ${destination}`;
+  const error = lastPushError(config.dataDir);
+  if (!error) return check("warn", pending);
+  // Rejected: the remote has commits this copy does not, and ARCO never merges on its own.
+  const fix = error.includes("[rejected]") ? " (run git pull --no-rebase in the vault)" : "";
+  return check("warn", `${pending}; last error: ${error}${fix}`);
+}
+
+/** The logged reason of the latest push, if it failed. Never creates the database. */
+function lastPushError(dataDir: string): string | undefined {
+  if (!existsSync(join(dataDir, "arco.db"))) return undefined;
+  try {
+    const db = openOperationalDb({ dataDir });
+    try {
+      const last = new EventLog(db).list({ tool: PUSH_EVENT, limit: 1 })[0];
+      if (last?.outcome !== "error") return undefined;
+      return (last.resultSummary as { error?: string } | null)?.error;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return undefined; // an unreadable log is no reason for doctor to stop
+  }
 }
 
 interface InvalidNote {

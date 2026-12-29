@@ -77,6 +77,8 @@ Plan primero.
 ```
 
 ## M2 · Canvas + radar de empleo
+> La parte B quedó hecha en diciembre de 2026. La parte A (Canvas) va en febrero de 2027; antes de pegar el prompt, lee la nota de Canvas en `docs/ROADMAP.md`: ahora conviene empezar por iCal.
+
 ```
 Vamos con M2: herramientas que ningún asistente tiene sobre mí. Todo se expone por MCP con su tier.
 

@@ -8,7 +8,7 @@ El segundo cerebro debe durar décadas, sobrevivir a cambios de modelo, de app y
 
 ## Decisión
 - La memoria vive en Markdown con frontmatter, en un repo git privado (`spoc-vault`), compatible con Obsidian.
-- SQLite (FTS5 y, más adelante, vectores) es solo un índice: se puede borrar y reconstruir desde el vault.
+- SQLite (FTS5 y, más adelante, vectores) es solo un índice: se puede borrar y reconstruir desde el vault. (El estado operativo de ARCO es otra cosa: ver ADR 0008.)
 - Cada escritura de ARCO es un commit.
 
 ## Consecuencias

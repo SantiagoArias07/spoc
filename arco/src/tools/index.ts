@@ -5,5 +5,9 @@ import "./memory-read";
 import "./inbox-capture";
 import "./journal-append";
 import "./memory-propose-update";
+import "./job-add";
+import "./job-score";
+import "./job-pipeline";
+import "./job-update-status";
 
 export * from "./registry";

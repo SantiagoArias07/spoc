@@ -11,6 +11,7 @@ import { openOperationalDb } from "../src/core/db";
 import { EventLog } from "../src/core/events";
 import { slugify } from "../src/core/text";
 import { zonedParts } from "../src/core/time";
+import { JobStore } from "../src/jobs/store";
 import { VaultIndex } from "../src/memory/index";
 import { contentHash, Vault } from "../src/memory/vault";
 import { appliers, getTool } from "../src/tools/index";
@@ -66,6 +67,7 @@ function setup(readOnly = false): Harness {
     index,
     events: new EventLog(db),
     approvals: new Approvals(db),
+    jobs: new JobStore(db),
   };
   closers.push(() => {
     index.close();

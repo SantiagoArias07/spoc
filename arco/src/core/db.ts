@@ -2,8 +2,8 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
 
-// Durable operational state: the event log and pending approvals. Unlike the FTS
-// index, this is NOT rebuildable from the vault, so it lives in its own file.
+// Durable operational state: the event log, pending approvals and saved jobs. Unlike the
+// FTS index, this is NOT rebuildable from the vault, so it lives in its own file.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -34,6 +34,15 @@ CREATE TABLE IF NOT EXISTS approvals (
   result_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  status TEXT NOT NULL,
+  status_changed_at TEXT NOT NULL,
+  url_key TEXT UNIQUE,
+  fields_json TEXT NOT NULL
+);
 `;
 
 /** Open (creating if needed) ARCO's operational database in `dataDir`. */

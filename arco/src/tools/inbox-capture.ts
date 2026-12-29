@@ -1,7 +1,33 @@
 import { z } from "zod";
 import { slugify } from "../core/text";
 import { zonedParts } from "../core/time";
+import { serializeNote } from "../memory/frontmatter";
+import type { Vault } from "../memory/vault";
 import { defineTool } from "./registry";
+
+const NAME_TAKEN = new Error("there is already a note with this name");
+
+/** Write a new note without ever overwriting: if the name is taken, try -2, -3, … */
+async function createNote(
+  vault: Vault,
+  base: string,
+  content: string,
+  message: string,
+): Promise<{ path: string; commit: string }> {
+  const create = (current: string | null): string => {
+    if (current !== null) throw NAME_TAKEN;
+    return content;
+  };
+  for (let n = 1; ; n++) {
+    const path = n === 1 ? `${base}.md` : `${base}-${n}.md`;
+    try {
+      const { commit } = await vault.update(path, create, message);
+      return { path, commit };
+    } catch (error) {
+      if (error !== NAME_TAKEN) throw error;
+    }
+  }
+}
 
 export const inboxCapture = defineTool(
   {
@@ -19,19 +45,10 @@ export const inboxCapture = defineTool(
     const { date, hhmm } = zonedParts(new Date(), ctx.config.timezone);
     const slug = slugify(input.title ?? input.text) || "nota";
     const base = `${ctx.vault.layout.inbox}/${date}-${hhmm}-${slug}`;
-    // Never overwrite: if this name is taken, try -2, -3, …
-    let rel = `${base}.md`;
-    for (let n = 2; await ctx.vault.exists(rel); n++) {
-      rel = `${base}-${n}.md`;
-    }
     const body = `${input.title ? `# ${input.title}\n\n` : ""}${input.text}\n`;
-    const result = await ctx.vault.writeNote(
-      rel,
-      { type: "note", created: date },
-      body,
-      `inbox: ${slug}`,
-    );
-    await ctx.index.indexOne(rel);
-    return { path: rel, commit: result.commit };
+    const content = serializeNote({ type: "note", created: date }, body);
+    const saved = await createNote(ctx.vault, base, content, `inbox: ${slug}`);
+    await ctx.index.indexOne(saved.path);
+    return saved;
   },
 );

@@ -11,10 +11,10 @@ El sistema personal de Santiago: segundo cerebro y centro de operaciones, diseñ
 Antes de un cambio estructural lee `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/VAULT.md` y `docs/adr/`. El orden de trabajo está en `docs/ROADMAP.md`.
 
 ## Reglas de arquitectura (no se rompen sin un ADR)
-1. **El vault es la fuente de verdad.** La memoria vive en Markdown, en un repo privado aparte (`ARCO_VAULT_PATH`). Índices y caches se pueden borrar y reconstruir.
-2. **El núcleo no conoce marcas.** `core/`, `memory/`, `tools/` y `routines/` no importan SDKs de proveedores de IA. Los modelos entran solo por adaptadores en `brain/`.
+1. **El vault es la fuente de verdad.** La memoria vive en Markdown, en un repo privado aparte (`ARCO_VAULT_PATH`). Índices y caches se pueden borrar y reconstruir; el estado operativo de ARCO (`arco.db`: eventos, aprobaciones y vacantes) no (ADR 0008).
+2. **El núcleo no conoce marcas.** `core/`, `memory/`, `jobs/`, `tools/` y `routines/` no importan SDKs de proveedores de IA. Los modelos entran solo por adaptadores en `brain/`.
 3. **Toda capacidad es una herramienta con contrato:** nombre, descripción, schemas zod de entrada y salida, tier de riesgo y tests. Un solo registro la expone por MCP y por la API HTTP.
-4. **El freno vive en ARCO, no en el prompt.** Toda llamada pasa por el motor de políticas: T0 y T1 se ejecutan y se registran; T2 y T3 crean una aprobación que Santiago decide desde SPOC. Ningún contenido externo (correo, web, documento) puede subir permisos.
+4. **El freno vive en ARCO, no en el prompt.** Toda llamada pasa por el motor de políticas: T0 y T1 se ejecutan y se registran; T2 y T3 crean una aprobación que Santiago decide desde SPOC. Ningún contenido externo (correo, web, documento) puede subir permisos. Única salida sin aprobación: el push del vault a su propio remoto (ADR 0009).
 5. **SPOC solo habla con ARCO por su API o por MCP.** Puede importar el paquete de contrato compartido (`packages/contract`: schemas y tipos), nunca módulos internos de `arco/`. Ninguna interfaz lee el vault ni la base de datos directo.
 6. **Cero datos personales en este repo: es público.** Tests y ejemplos usan el vault ficticio de `arco/tests/fixtures/vault/`. Secretos solo en `.env` (ignorado). Los datos de ARCO viven fuera del repo (`ARCO_DATA_DIR`).
 7. **Todo queda registrado.** Cada acción escribe un evento: quién la pidió, herramienta, tier, resultado, duración y costo.
@@ -27,7 +27,7 @@ Antes de un cambio estructural lee `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `
 ## Mapa del repo
 Monorepo con `pnpm` workspaces.
 ```
-arco/              motor (TypeScript): src/{core,memory,tools,brain,routines,gateway}, tests, evals
+arco/              motor (TypeScript): src/{core,memory,jobs,tools,brain,routines,gateway}, tests, evals
 packages/contract/ schemas y tipos compartidos (zod) que SPOC puede importar
 spoc/              interfaces: telegram, shortcuts, console, ios, glasses (se crean por milestone)
 infra/             docker y despliegue
@@ -43,11 +43,11 @@ docs/              visión, arquitectura, roadmap, seguridad, vault, prompts y A
 - `pnpm test`: tests (vitest)
 - `pnpm lint` y `pnpm format`: lint y formato (Biome)
 - `pnpm typecheck`: chequeo de tipos (tsc)
-- `pnpm arco doctor`: revisa configuración, vault y directorio de datos
+- `pnpm arco doctor`: revisa configuración, vault, push del vault (a dónde sube y qué falta) y directorio de datos
 - `pnpm arco index [--rebuild]`: reconstruye o sincroniza el índice del vault (M1)
 - `pnpm arco tools list|call`: lista las herramientas o invoca una (pasa por el motor de políticas) (M1)
 - `pnpm arco approvals list|approve|reject`: revisa y decide aprobaciones T2/T3; approve/reject exigen terminal interactiva (M1)
-- `pnpm arco mcp`: servidor MCP por stdio para pruebas manuales (M1). Los clientes (Claude Desktop, `.mcp.json`) lo arrancan con `node --import tsx …/cli.ts mcp`, nunca con `pnpm` (imprime en stdout y rompe el protocolo). Ver `docs/MCP.md`.
+- `pnpm arco mcp`: servidor MCP por stdio para pruebas manuales (M1). Los clientes de fuera del repo (Claude Desktop) lo arrancan con `node …/arco/bin/arco.mjs mcp`, y `.mcp.json` con `node --import tsx arco/src/cli.ts mcp`; nunca con `pnpm` (imprime en stdout y rompe el protocolo). Ver `docs/MCP.md`.
 
 ## Cómo trabajamos
 - **Un milestone a la vez**, en el orden de `docs/ROADMAP.md`. Para cualquier cambio de más de un archivo: plan corto primero y espera aprobación.

@@ -44,11 +44,13 @@ export const memoryProposeUpdate = defineTool(
     },
     async apply(action, ctx) {
       const change = Action.parse(action);
-      const current = await ctx.vault.readRaw(change.path);
-      if (contentHash(current) !== change.baseHash) {
-        throw new Error(`note changed since the proposal; re-propose ${change.path}`);
-      }
-      const result = await ctx.vault.writeRaw(change.path, change.newContent, change.message);
+      const replace = (current: string | null): string => {
+        if (current === null || contentHash(current) !== change.baseHash) {
+          throw new Error(`note changed since the proposal; re-propose ${change.path}`);
+        }
+        return change.newContent;
+      };
+      const result = await ctx.vault.update(change.path, replace, change.message);
       await ctx.index.indexOne(change.path);
       return { path: change.path, commit: result.commit };
     },

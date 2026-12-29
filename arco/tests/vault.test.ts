@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Vault } from "../src/memory/vault";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,7 +31,21 @@ const git = (vault: string, args: string[]): string =>
   execFileSync("git", args, { cwd: vault, encoding: "utf8" }).trim();
 const commitCount = (vault: string): number => Number(git(vault, ["rev-list", "--count", "HEAD"]));
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("Vault", () => {
+  it("commits to the vault even when git variables point to another repo", async () => {
+    const vault = setupVault();
+    const other = setupVault();
+    vi.stubEnv("GIT_DIR", join(other, ".git")); // git sets it for hooks and aliases
+    await new Vault({ vaultPath: vault }).writeRaw("00-inbox/a.md", "a\n", "write a");
+    vi.unstubAllEnvs();
+    expect(git(vault, ["log", "-1", "--format=%s"])).toBe("write a");
+    expect(git(other, ["log", "-1", "--format=%s"])).toBe("seed");
+  });
+
   it("reads and parses a note", async () => {
     const v = new Vault({ vaultPath: setupVault() });
     const note = await v.read("perfil/metas.md");
@@ -94,6 +108,19 @@ describe("Vault", () => {
     await expect(v.writeRaw("../evil.md", "x", "m")).rejects.toThrow(/escapes the vault/);
   });
 
+  it("refuses to touch .git, which decides where the vault is pushed", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const config = readFileSync(join(vault, ".git", "config"), "utf8");
+    // macOS disks ignore case, so .GIT is the same folder there.
+    for (const path of [".git/config", "areas/../.git/config", ".GIT/config", ".git/hooks/x"]) {
+      await expect(v.readRaw(path)).rejects.toThrow(/inside \.git/);
+      await expect(v.writeRaw(path, "x", "m")).rejects.toThrow(/inside \.git/);
+    }
+    expect(readFileSync(join(vault, ".git", "config"), "utf8")).toBe(config);
+    await v.writeRaw(".gitignore", "*.tmp\n", "a dotfile is fine");
+  });
+
   it("serializes concurrent writes into separate commits", async () => {
     const vault = setupVault();
     const v = new Vault({ vaultPath: vault });
@@ -106,5 +133,30 @@ describe("Vault", () => {
     ]);
 
     expect(commitCount(vault)).toBe(before + 3);
+  });
+
+  it("update reads and writes in one step, so parallel edits do not lose each other", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const append = (line: string) =>
+      v.update("00-inbox/lista.md", (current) => `${current ?? ""}${line}\n`, `add ${line}`);
+    await Promise.all(["a", "b", "c", "d"].map(append));
+    expect(await v.readRaw("00-inbox/lista.md")).toBe("a\nb\nc\nd\n");
+  });
+
+  it("update writes nothing when the edit refuses, and later writes still work", async () => {
+    const vault = setupVault();
+    const v = new Vault({ vaultPath: vault });
+    const before = commitCount(vault);
+    const refuse = v.update(
+      "perfil/metas.md",
+      () => {
+        throw new Error("no quiero");
+      },
+      "never",
+    );
+    await expect(refuse).rejects.toThrow("no quiero");
+    expect(commitCount(vault)).toBe(before);
+    expect((await v.writeRaw("00-inbox/x.md", "x\n", "x")).committed).toBe(true);
   });
 });
