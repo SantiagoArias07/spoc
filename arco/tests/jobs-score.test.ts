@@ -10,7 +10,7 @@ import {
   parsePreferences,
   parseSkills,
 } from "../src/jobs/profile";
-import { scoreJob, skillKey } from "../src/jobs/score";
+import { scoreJob, skillKey, skillKeys } from "../src/jobs/score";
 import { Vault } from "../src/memory/vault";
 import { tempVault } from "./helpers";
 
@@ -102,6 +102,104 @@ describe("skillKey", () => {
     ["SQL", "NoSQL"],
   ])("keeps %s and %s apart", (a, b) => {
     expect(skillKey(a)).not.toBe(skillKey(b));
+  });
+});
+
+describe("skillKeys", () => {
+  it.each([
+    ["Java/Kotlin", ["java", "kotlin"]],
+    ["Vue / Nuxt.js / Tailwind CSS", ["vue", "nuxt", "tailwind"]],
+    ["Python 3.11 + Django", ["python", "django"]],
+    ["Git, GitLab", ["git", "gitlab"]],
+    ["Go y Rust", ["go", "rust"]],
+    ["Nube (AWS, Azure)", ["nube", "aws", "azure"]],
+    ["C++", ["c++"]],
+    ["C#", ["c#"]],
+    ["C/C++ + C#", ["c", "c++", "c#"]],
+    ["CI/CD", ["cicd"]],
+    ["Docker, ci / cd (Jenkins)", ["docker", "cicd", "jenkins"]],
+    ["PL/SQL", ["plsql"]],
+    ["Python y python3", ["python"]],
+    ["Ruby", ["ruby"]],
+    [" / , ( ) ", []],
+  ])("splits %s", (entry, keys) => {
+    expect(skillKeys(entry)).toEqual(keys);
+  });
+});
+
+describe("scoreJob: several skills in one entry", () => {
+  const skills = [
+    { name: "JavaScript/TypeScript", level: 3 },
+    { name: "React, Next.js y Tailwind", level: 3 },
+    { name: "Node.js + Express", level: 3 },
+    { name: "Git (GitLab)", level: 2 },
+    { name: "Java y Kotlin", level: 3 },
+    { name: "Nube (AWS, Azure)", level: 3 },
+  ];
+  const score = (stack: string[], fields: Partial<Profile> = {}) =>
+    scoreJob(job({ stack }), profile({ skills, learning: [], ...fields }));
+
+  it("finds each skill of a grouped profile", () => {
+    const stack = ["TypeScript", "React", "Next.js", "Node.js", "Express", "PostgreSQL", "Git"];
+    const result = score([...stack, "Tailwind CSS"]);
+    expect(result.score).toBe(84); // (6 * 1 + 0.7 + 0) / 8
+    expect(result.gaps).toEqual([{ requirement: "PostgreSQL", why: "no está en tu perfil" }]);
+    expect(result.matches[0]).toEqual({
+      requirement: "TypeScript",
+      skill: "JavaScript/TypeScript",
+      level: 3,
+    });
+  });
+
+  it("lets a skill's own entry decide its level, up or down and in any order", () => {
+    const grouped = { name: "React / Next.js", level: 3 };
+    for (const level of [1, 5]) {
+      const own = { name: "React.js", level };
+      for (const list of [
+        [grouped, own],
+        [own, grouped],
+      ]) {
+        const { matches, gaps } = score(["React"], { skills: list });
+        if (level === 1) expect(gaps[0]?.why).toBe("lo tienes en nivel básico");
+        else expect(matches[0]).toMatchObject({ skill: "React.js", level: 5 });
+      }
+    }
+  });
+
+  it("takes the best level when a skill only appears in groups", () => {
+    const list = [
+      { name: "SQL / Python", level: 4 },
+      { name: "Python y R", level: 1 },
+    ];
+    expect(score(["Python"], { skills: list }).score).toBe(100);
+  });
+
+  it("covers a requirement with any of its skills, using the best one", () => {
+    const list = [
+      { name: "JavaScript", level: 1 },
+      { name: "TypeScript", level: 4 },
+    ];
+    const result = score(["JavaScript/TypeScript", "Vue o Angular"], { skills: list });
+    expect(result.matches).toEqual([
+      { requirement: "JavaScript/TypeScript", skill: "TypeScript", level: 4 },
+    ]);
+    expect(result.score).toBe(50);
+  });
+
+  it("counts the same alternatives once, in any order", () => {
+    expect(score(["React/Vue", "Vue / React.js", "Rust"]).score).toBe(50);
+  });
+
+  it("splits what is being learned too", () => {
+    const result = score(["Kubernetes", "Rust/Docker"], { learning: ["Docker y Kubernetes"] });
+    expect(result.score).toBe(25);
+    expect(result.gaps.map((gap) => gap.why)).toEqual(Array(2).fill("lo estás aprendiendo"));
+  });
+
+  it("does not take C++, C# or CI/CD for something shorter", () => {
+    expect(score(["C++", "C#", "CI/CD"], { skills: [{ name: "C / CI", level: 5 }] }).score).toBe(0);
+    const list = [{ name: "C++ / C# / CI/CD", level: 3 }];
+    expect(score(["C++", "C#", "CI/CD"], { skills: list }).score).toBe(100);
   });
 });
 

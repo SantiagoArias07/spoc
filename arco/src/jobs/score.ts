@@ -63,6 +63,20 @@ export function skillKey(name: string): string {
   return ALIASES.get(bare) ?? bare;
 }
 
+/** Names whose slash is part of the name, not a separator. */
+const SLASHED_NAMES = /\b(?:ci\s*\/\s*cd|tcp\s*\/\s*ip|pl\s*\/\s*sql)\b/gi;
+
+/**
+ * Keys of every skill named in one entry: "Node + Express", "Go y Rust", "Nube (AWS, Azure)".
+ * A plus sign only separates between spaces, so "C++" stays whole.
+ */
+export function skillKeys(entry: string): string[] {
+  const parts = entry
+    .replace(SLASHED_NAMES, (name) => name.replace(/[\s/]+/g, ""))
+    .split(/[/,()]|\s\+\s|\sy\s/i);
+  return [...new Set(parts.map(skillKey).filter((key) => key !== ""))];
+}
+
 /**
  * Score a posting against the profile: 70% skills, 30% preferences. Deterministic and with no
  * model involved, so the same posting always gets the same number and every point can be
@@ -97,10 +111,12 @@ function compareSkills(
   const matches: JobScore["matches"] = [];
   const gaps: JobScore["gaps"] = [];
 
-  const requirements = new Map<string, string>(); // key → as first written
-  for (const item of stack) {
-    const key = skillKey(item);
-    if (key !== "" && !requirements.has(key)) requirements.set(key, item);
+  // Same skills in any order → one requirement, as first written. Any one of its skills covers it.
+  const requirements = new Map<string, { requirement: string; keys: string[] }>();
+  for (const requirement of stack) {
+    const keys = skillKeys(requirement);
+    const id = [...keys].sort().join("/");
+    if (id !== "" && !requirements.has(id)) requirements.set(id, { requirement, keys });
   }
   if (requirements.size === 0) {
     const reason = "La vacante no trae requisitos: no comparé tus habilidades.";
@@ -111,19 +127,17 @@ function compareSkills(
     return { part: null, reason, matches, gaps };
   }
 
-  const known = new Map<string, Skill>(
-    profile.skills.map((skill) => [skillKey(skill.name), skill]),
-  );
-  const learning = new Set(profile.learning.map(skillKey));
+  const known = indexSkills(profile.skills);
+  const learning = new Set(profile.learning.flatMap(skillKeys));
   let credit = 0;
-  for (const [key, requirement] of requirements) {
-    const skill = known.get(key);
+  for (const { requirement, keys } of requirements.values()) {
+    const skill = keys.flatMap((key) => known.get(key) ?? []).reduce(better, undefined);
     if (skill) {
       const { name, level } = skill;
-      credit += level === null ? UNRATED_CREDIT : (LEVEL_CREDIT.get(level) ?? 0);
+      credit += levelCredit(level);
       if (level === 1) gaps.push({ requirement, why: "lo tienes en nivel básico" });
       else matches.push({ requirement, skill: name, level });
-    } else if (learning.has(key)) {
+    } else if (keys.some((key) => learning.has(key))) {
       credit += LEARNING_CREDIT;
       gaps.push({ requirement, why: "lo estás aprendiendo" });
     } else {
@@ -133,6 +147,27 @@ function compareSkills(
   const part = credit / requirements.size;
   const reason = `Habilidades ${toPercent(part)}/100: cubres ${matches.length} de ${requirements.size} requisitos.`;
   return { part, reason, matches, gaps };
+}
+
+const levelCredit = (level: number | null): number =>
+  level === null ? UNRATED_CREDIT : (LEVEL_CREDIT.get(level) ?? 0);
+
+/** The skill that covers more; the first one on a tie. */
+const better = (best: Skill | undefined, skill: Skill): Skill =>
+  best && levelCredit(best.level) >= levelCredit(skill.level) ? best : skill;
+
+/** Skills by key. An entry of its own beats one shared with others, whatever their levels. */
+function indexSkills(skills: Skill[]): Map<string, Skill> {
+  const own = new Map<string, Skill>();
+  const shared = new Map<string, Skill>();
+  for (const skill of skills) {
+    const keys = skillKeys(skill.name);
+    for (const key of keys) {
+      if (keys.length === 1) own.set(key, skill);
+      else shared.set(key, better(shared.get(key), skill));
+    }
+  }
+  return new Map([...shared, ...own]);
 }
 
 function comparePreferences(
