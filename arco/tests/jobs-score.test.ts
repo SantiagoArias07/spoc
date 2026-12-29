@@ -120,7 +120,12 @@ describe("skillKeys", () => {
     ["Docker, ci / cd (Jenkins)", ["docker", "cicd", "jenkins"]],
     ["PL/SQL", ["plsql"]],
     ["Python y python3", ["python"]],
+    ["C++ or Python", ["c++", "python"]],
+    ["Vue o Angular", ["vue", "angular"]],
+    ["HTML AND CSS or Sass", ["html", "css", "sass"]],
     ["Ruby", ["ruby"]],
+    ["Android", ["android"]],
+    ["Oracle", ["oracle"]],
     [" / , ( ) ", []],
   ])("splits %s", (entry, keys) => {
     expect(skillKeys(entry)).toEqual(keys);
@@ -184,6 +189,11 @@ describe("scoreJob: several skills in one entry", () => {
       { requirement: "JavaScript/TypeScript", skill: "TypeScript", level: 4 },
     ]);
     expect(result.score).toBe(50);
+  });
+
+  it("covers either side of an or", () => {
+    const list = [{ name: "Python", level: 3 }];
+    expect(score(["C++ or Python"], { skills: list }).score).toBe(100);
   });
 
   it("counts the same alternatives once, in any order", () => {

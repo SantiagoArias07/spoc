@@ -73,6 +73,10 @@ Leyenda: `[ ]` pendiente · `[x]` hecho · **Hecho cuando** = criterio de acepta
 - [ ] MCP remoto con OAuth (solo tu identidad), agregado como conector personalizado en Claude (iPhone y Duet).
 - [ ] Atajo "SPOC" para Siri y Apple Watch.
 - [ ] `docs/DEPLOY.md`.
+- [ ] Pendientes menores de la revisión de seguridad de M2:
+  - [ ] El bloqueo de `.git/` en `Vault.resolve` no sigue symlinks: resolver la ruta real antes de leer o escribir.
+  - [ ] Al cerrar, el servidor MCP no espera a las herramientas en curso: esperarlas, con límite de tiempo, antes de cerrar las bases.
+  - [ ] `redactCredentials` no oculta tokens en la ruta ni después de `#` en la URL del remoto.
 
 **Hecho cuando:** con la Mac apagada te llega el digest a las 7:00, y desde el iPhone (Claude o "Oye Siri, SPOC") consultas tu vault.
 

@@ -129,7 +129,7 @@ Herramientas planeadas:
 Resumen (el detalle está en `docs/VAULT.md`):
 - **Vault:** Markdown con frontmatter en un repo git privado (`spoc-vault`), compatible con Obsidian. Es la fuente de verdad.
 - **Índice:** SQLite FTS5 (`better-sqlite3`) en `ARCO_DATA_DIR`. Se reconstruye cuando quieras. Embeddings locales en Fase 3 (búsqueda híbrida).
-- **Escritura:** ARCO escribe libre solo en `00-inbox/` y `diario/` (T1), y regenera sus propios resúmenes. Los cambios a notas curadas son propuestas T2. Cada escritura es un commit con autor ARCO, así que todo se puede revertir.
+- **Escritura:** ARCO escribe libre solo en `00-inbox/` y `diario/` (T1), y regenera sus propios resúmenes. Los cambios a notas curadas son propuestas T2. Cada escritura es un commit con autor ARCO, así que todo se puede revertir. Van de una en una, aunque haya varios ARCO abiertos en la misma máquina: un candado en `.git/arco-lock.db` del vault las ordena, se suelta solo si el proceso muere y, tras 15 segundos sin conseguirlo, la herramienta falla y no guarda nada.
 - **Respaldo:** después de cada commit, ARCO sube el vault a su remoto en segundo plano. Si falla, solo lo registra (ADR 0009).
 - **Estado operativo:** los eventos, las aprobaciones y las vacantes viven en `arco.db`. No son memoria y no se reconstruyen desde el vault (ADR 0008).
 - **Rutinas y reglas de ARCO** también viven en el vault (`sistema/`), porque son parte de ti y no del código.

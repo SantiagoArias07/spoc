@@ -8,6 +8,7 @@ Una entrada por sesión o milestone, lo más reciente arriba.
 - **Push del vault** a su upstream después de cada commit, en segundo plano, sin `--force` ni `pull` (ADR 0009). Si falla, queda el evento `vault_push` y `arco doctor` dice qué falta por subir y por qué. `ARCO_VAULT_PUSH=false` lo apaga.
 - **Seguridad:** la etiqueta de contenido no confiable lleva un nombre al azar que el texto no puede cerrar, y ninguna herramienta puede tocar `.git/` del vault. Las descripciones de vacantes no entran al vault.
 - **Arranque:** con el lanzador nuevo, `arco/bin/arco.mjs`, ARCO no toma nada de la carpeta donde arranca, así que un proyecto ajeno no puede desviar el vault. Ignora su `.env` (antes lo leía) y su `tsconfig.json`, las rutas relativas parten de la raíz del checkout y git corre sin las variables `GIT_*` heredadas. El comando de M1 sigue funcionando en Claude Desktop.
+- **Escrituras simultáneas:** dos herramientas a la vez, o dos ARCO abiertos (Claude Desktop y la Terminal), ya no se pisan. Un candado en `.git/arco-lock.db` del vault ordena las escrituras, se suelta solo si el proceso muere y da un error claro a los 15 segundos.
 - **Canvas** pasa a febrero de 2027, cuando haya cursos. Sin dependencias nuevas.
 
 ## 2026-12-24 · M1 · Memoria + MCP local

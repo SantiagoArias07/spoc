@@ -73,7 +73,7 @@ const SLASHED_NAMES = /\b(?:ci\s*\/\s*cd|tcp\s*\/\s*ip|pl\s*\/\s*sql)\b/gi;
 export function skillKeys(entry: string): string[] {
   const parts = entry
     .replace(SLASHED_NAMES, (name) => name.replace(/[\s/]+/g, ""))
-    .split(/[/,()]|\s\+\s|\sy\s/i);
+    .split(/[/,()]|\s(?:\+|y|o|and|or)\s/i);
   return [...new Set(parts.map(skillKey).filter((key) => key !== ""))];
 }
 

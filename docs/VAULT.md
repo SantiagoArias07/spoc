@@ -52,7 +52,7 @@ aliases: []
 
 ### Lo que lee el radar de empleo
 `job_score` compara cada vacante con dos notas tuyas:
-- **`perfil/habilidades.md`** (70 % del score): la lista `skills`, con nivel de 1 a 5 (1 básico, 2 lo uso, 3 sólido, 4 avanzado, 5 experto). Desde 3 cuenta completo. Lo que está en `learning` suma un poco. Puedes juntar varias en un renglón, separadas por `/`, `,`, ` + `, ` y ` o entre paréntesis (`Node + Express`); si una también tiene su propio renglón, manda ese nivel. Un requisito como `JavaScript/TypeScript` cuenta con que tengas una.
+- **`perfil/habilidades.md`** (70 % del score): la lista `skills`, con nivel de 1 a 5 (1 básico, 2 lo uso, 3 sólido, 4 avanzado, 5 experto). Desde 3 cuenta completo. Lo que está en `learning` suma un poco. Puedes juntar varias en un renglón, separadas por `/`, `,`, ` + `, ` y `, ` o `, ` and `, ` or ` o entre paréntesis (`Node + Express`); si una también tiene su propio renglón, manda ese nivel. Un requisito como `JavaScript/TypeScript` cuenta con que tengas una.
 - **`perfil/metas.md`** (30 %): un bloque opcional en el frontmatter. Sin él, el score mide solo habilidades y te lo dice.
 
 ```yaml

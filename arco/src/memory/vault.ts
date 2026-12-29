@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { parseNote, serializeNote } from "./frontmatter";
 import { gitEnv } from "./git-env";
+import { withFileLock } from "./lock";
 import { DEFAULT_LAYOUT, type Frontmatter, type Note, type VaultLayout } from "./models";
 
 const exec = promisify(execFile);
@@ -21,7 +22,11 @@ export interface VaultOptions {
   layout?: VaultLayout;
   /** Called after each commit, e.g. to back the vault up. Must return at once and not throw. */
   onCommit?: () => void;
+  /** How long a write waits for another ARCO process to finish its own. */
+  lockTimeoutMs?: number;
 }
+
+const LOCK_TIMEOUT_MS = 15_000;
 
 export interface CommitResult {
   /** False when the write produced no change (nothing to commit). */
@@ -35,20 +40,22 @@ const toPosix = (p: string): string => p.replaceAll("\\", "/");
 
 /**
  * Read/write access to the Markdown vault. Every write is one git commit authored
- * by ARCO, so the whole history is revertible. Writes are serialized through an
- * in-process queue so concurrent tool calls never interleave git operations.
+ * by ARCO, so the whole history is revertible. Writes happen one at a time: a queue orders
+ * those of this process, and a lock in `.git` those of every ARCO process on this machine.
  */
 export class Vault {
   readonly vaultPath: string;
   readonly layout: VaultLayout;
   private readonly onCommit: (() => void) | undefined;
   private writeChain: Promise<unknown> = Promise.resolve();
-  private gitRootChecked = false;
+  private readonly lockTimeoutMs: number;
+  private gitDir: string | undefined;
 
   constructor(options: VaultOptions) {
     this.vaultPath = resolve(options.vaultPath);
     this.layout = options.layout ?? DEFAULT_LAYOUT;
     this.onCommit = options.onCommit;
+    this.lockTimeoutMs = options.lockTimeoutMs ?? LOCK_TIMEOUT_MS;
   }
 
   /**
@@ -108,10 +115,10 @@ export class Vault {
   }
 
   /**
-   * Read a file, change it and commit it as a single step: no other write of this process can
-   * land in between. `edit` gets the current text (null if there is no file yet) and returns
-   * the new one, or throws to leave everything as it was. It must not write to the vault
-   * itself: that write would wait for this one to finish.
+   * Read a file, change it and commit it as a single step: no other ARCO write, from this process
+   * or another, can land in between. `edit` gets the current text (null if there is no file
+   * yet) and returns the new one, or throws to leave everything as it was. It must not write
+   * to the vault itself: that write would wait for this one to finish.
    */
   async update(
     relPath: string,
@@ -119,13 +126,15 @@ export class Vault {
     message: string,
   ): Promise<CommitResult> {
     return this.enqueue(async () => {
-      await this.ensureGitRoot(); // refuse before writing if the vault isn't its own git root
       const abs = this.resolve(relPath);
-      const current = (await this.exists(relPath)) ? await readFile(abs, "utf8") : null;
-      const content = await edit(current);
-      await mkdir(dirname(abs), { recursive: true });
-      await writeFile(abs, content, "utf8");
-      return this.commitPath(toPosix(relPath), message);
+      const gitDir = await this.ownGitDir(); // refuse before writing if it isn't its own git root
+      return withFileLock(join(gitDir, "arco-lock.db"), this.lockTimeoutMs, async () => {
+        const current = (await this.exists(relPath)) ? await readFile(abs, "utf8") : null;
+        const content = await edit(current);
+        await mkdir(dirname(abs), { recursive: true });
+        await writeFile(abs, content, "utf8");
+        return this.commitPath(toPosix(relPath), message);
+      });
     });
   }
 
@@ -140,19 +149,21 @@ export class Vault {
   }
 
   /**
-   * Refuse to write unless the vault is the ROOT of its own git repo. Otherwise a vault that
-   * sits inside another repo (e.g. a fixtures folder inside this one) would get its writes
-   * committed into that parent repo. Checked once per instance.
+   * The vault's `.git` folder. Throws unless the vault is the ROOT of its own git repo:
+   * otherwise a vault that sits inside another repo (e.g. a fixtures folder inside this one)
+   * would get its writes committed into that parent repo. Checked once per instance.
    */
-  private async ensureGitRoot(): Promise<void> {
-    if (this.gitRootChecked) return;
-    const top = (await this.git(["rev-parse", "--show-toplevel"]).catch(() => "")).trim();
+  private async ownGitDir(): Promise<string> {
+    if (this.gitDir) return this.gitDir;
+    const args = ["rev-parse", "--show-toplevel", "--absolute-git-dir"];
+    const [top = "", gitDir = ""] = (await this.git(args).catch(() => "")).trim().split("\n");
     const vaultReal = await realpath(this.vaultPath).catch(() => this.vaultPath);
     const topReal = top ? await realpath(top).catch(() => top) : "";
-    if (topReal !== vaultReal) {
+    if (topReal !== vaultReal || gitDir === "") {
       throw new Error(`vault is not its own git repository root: ${this.vaultPath}`);
     }
-    this.gitRootChecked = true;
+    this.gitDir = gitDir;
+    return gitDir;
   }
 
   private async commitPath(relPath: string, message: string): Promise<CommitResult> {
